@@ -2,13 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "WhatsAppExporter",
+    name: "WhatsAppUtils",
     platforms: [.macOS(.v13)],
     products: [
-        .executable(name: "whatsapp-exporter", targets: ["WhatsAppExporter"])
+        .executable(name: "whatsapp-utils", targets: ["WhatsAppUtils"])
+    ],
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2")
     ],
     targets: [
         .systemLibrary(name: "CSQLite"),
-        .executableTarget(name: "WhatsAppExporter", dependencies: ["CSQLite"])
+        .executableTarget(
+            name: "WhatsAppUtils",
+            dependencies: ["CSQLite", .product(name: "ArgumentParser", package: "swift-argument-parser")]
+        ),
+        .testTarget(name: "WhatsAppUtilsTests", dependencies: ["WhatsAppUtils", "CSQLite"]),
     ]
 )

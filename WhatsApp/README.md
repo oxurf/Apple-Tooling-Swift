@@ -1,12 +1,12 @@
-# whatsapp-exporter
+# whatsapp-utils
 
-A small, dependency-free macOS command-line tool (Swift) that reads the local WhatsApp
+A small, macOS command-line tool (Swift) that reads the local WhatsApp
 `ChatStorage.sqlite` database and can:
 
 1. **Export** every chat to a readable, one-file-per-chat text transcript.
 2. **Copy the media** (photos, and optionally video, audio and more) of those chats next to the transcripts (`--media`).
-3. **Count messages** per sender per day, ISO week and month (`--stats`).
-4. **Extract the main topics** of a conversation, with who talks about them and when (`--topics`).
+3. **Count messages** per sender per day, ISO week and month (`stats`).
+4. **Extract the main topics** of a conversation, with who talks about them and when (`topics`).
 
 Everything runs locally. The tool never touches the network, never modifies your WhatsApp data,
 and the topic extraction uses Apple's on-device NaturalLanguage framework (no cloud, no model download).
@@ -20,12 +20,12 @@ and the topic extraction uses Apple's on-device NaturalLanguage framework (no cl
 - [Where the database lives](#where-the-database-lives)
 - [Quick start](#quick-start)
 - [Command-line reference](#command-line-reference)
-- [Shared CLI with messages-exporter](#shared-cli-with-messages-exporter)
+- [Shared CLI with messages-utils](#shared-cli-with-messages-utils)
 - [Selecting a chat with `--party`](#selecting-a-chat-with---party)
 - [Export mode](#export-mode)
 - [Media export (`--media`)](#media-export---media)
-- [Statistics mode (`--stats`)](#statistics-mode---stats)
-- [Topic mode (`--topics`)](#topic-mode---topics)
+- [Statistics mode (`stats`)](#statistics-mode-stats)
+- [Topic mode (`topics`)](#topic-mode-topics)
 - [Time zones](#time-zones)
 - [Privacy and safety](#privacy-and-safety)
 - [Troubleshooting](#troubleshooting)
@@ -42,9 +42,9 @@ and the topic extraction uses Apple's on-device NaturalLanguage framework (no cl
 | OS | macOS 13 (Ventura) or later |
 | Hardware | Intel **and** Apple silicon Macs |
 | Toolchain | Swift 5.9+ (Xcode or the Command Line Tools) |
-| Libraries | System `sqlite3` and the built-in `NaturalLanguage` framework. No third-party packages. |
+| Libraries | System `sqlite3` and the built-in `NaturalLanguage` framework. Plus `swift-argument-parser`, fetched on the first build. |
 
-`--topics` relies on NaturalLanguage language models that ship with macOS. Which languages have
+`topics` relies on NaturalLanguage language models that ship with macOS. Which languages have
 part-of-speech and lemmatization models depends on your macOS version; the tool checks this at
 runtime and prints a warning on stderr when something is missing (see [Troubleshooting](#troubleshooting)).
 
@@ -55,14 +55,14 @@ cd WhatsApp
 swift build -c release
 ```
 
-The binary is produced at `.build/release/whatsapp-exporter`. To use it from anywhere:
+The binary is produced at `.build/release/whatsapp-utils`. To use it from anywhere:
 
 ```bash
-sudo cp .build/release/whatsapp-exporter /usr/local/bin/
-whatsapp-exporter --help
+sudo cp .build/release/whatsapp-utils /usr/local/bin/
+whatsapp-utils --help
 ```
 
-Or run it without installing: `swift run whatsapp-exporter --stats --party "Ana"`.
+Or run it without installing: `swift run whatsapp-utils stats --party "Ana"`.
 
 ## Where the database lives
 
@@ -86,88 +86,46 @@ The media files (used by [`--media`](#media-export---media)) live in the same co
 ## Quick start
 
 ```bash
-# Export all chats to ./whatsapp_export/ (newest message first)
-whatsapp-exporter
-
-# Same, but oldest message first, with "Marco" as the label for your own messages
-whatsapp-exporter --oldest-first --me Marco
-
-# Export one chat together with its photos
-whatsapp-exporter --party "Ana" --media
-
-# Export every chat with all its media (photos, video, audio, documents, GIFs, stickers)
-whatsapp-exporter --media all
-
-# Message counts per sender (daily / weekly / monthly) for one chat
-whatsapp-exporter --stats --party "Ana"
-
-# The 20 most-discussed topics of one chat
-whatsapp-exporter --topics 20 --party "Ana"
-
-# Stats and topics together, saved to a file (reports go to stdout)
-whatsapp-exporter --stats --topics --party "Ana" > ana-report.txt
+whatsapp-utils                                   # export every chat (export is the default)
+whatsapp-utils list --sort count                 # which chats exist?
+whatsapp-utils --party "Ana" --from 2026-01-01 # export one chat, this year
+whatsapp-utils stats --party "Ana"             # messages per sender per day, week and month
+whatsapp-utils topics --party "Ana" -n 20      # the 20 most-discussed topics
 ```
 
 ## Command-line reference
 
 ```
-whatsapp-exporter [DB] [-o|--output DIR] [--me NAME] [--oldest-first] [--utc]
-                  [--include-status] [--party NAME] [--stats]
-                  [--topics [N]] [--lang CODE] [--ignore WORD,WORD,...]
-                  [--media [images|all]] [--media-root DIR]
+whatsapp-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first] [--media images|all] [--media-root DIR]
+whatsapp-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
+whatsapp-utils stats   [SELECTION]
+whatsapp-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
+
+SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
 
 | Option | Description |
 | --- | --- |
-| `DB` | Path to `ChatStorage.sqlite`. Auto-detected if omitted (see above). |
-| `-o`, `--output DIR` | Output directory for the export (default `./whatsapp_export`). `--out` is accepted as an alias. Ignored with `--stats` / `--topics`. |
-| `--me NAME` | Label for your own messages in exports and reports (default `Me`). |
-| `--oldest-first` | Export messages oldest to newest. The default is **newest first**. Affects the export only. |
-| `--utc` | Use UTC instead of local time, both for timestamps and for day/week/month boundaries. |
-| `--include-status` | Include status/broadcast pseudo-chats (skipped by default). WhatsApp only: `messages-exporter` accepts and ignores it. |
-| `--party NAME` | Process only one chat. Matches the chat name, phone number or JID (the chat ID). See [below](#selecting-a-chat-with---party). Works with and without `--stats`. |
-| `--stats` | Print message counts per sender per day, ISO week and month instead of exporting. Covers every chat unless `--party` is given. |
-| `--topics [N]` | Print the `N` (default 15) most-discussed topics of one chat. **Requires `--party`.** |
-| `--lang CODE` | Language of the chat for `--topics`, e.g. `it`, `en`, `es` (default: auto-detect). |
-| `--ignore W1,W2,...` | Comma-separated nouns to exclude from `--topics` (case- and accent-insensitive). |
-| `--media [images\|all]` | Copy the media files of each exported chat into a folder next to its transcript, and make the transcript point at the copies. `images` (the default when the value is omitted) copies photos only; `all` also copies video, audio, documents, GIFs and stickers. See [Media export](#media-export---media). Ignored with `--stats` / `--topics`. WhatsApp only for now (see [Shared CLI](#shared-cli-with-messages-exporter)). |
-| `--media-root DIR` | The folder that contains WhatsApp's `Media` directory. Default: the `Message` folder next to the database. Needs `--media`. |
-| `-h`, `--help` | Show usage. |
+| `--db PATH` | Path to `ChatStorage.sqlite`. Auto-detected if omitted. |
+| `--party NAME` | Only one chat. See [below](#selecting-a-chat-with---party). |
+| `--from DATE`, `--to DATE` | Only messages in this window: `YYYY-MM-DD` (`--to` includes the whole day) or a date-time. Local time, or UTC with `--utc`. Undated messages are left out when either is given. |
+| `--me NAME` | Label for your own messages (default `Me`). |
+| `--utc` | Use UTC for dates, timestamps and day/week/month boundaries. |
+| `--include-status` | Include status/broadcast pseudo-chats. |
+| `-o`, `--output DIR` | `export`: output directory (default `./whatsapp_export`). |
+| `--oldest-first` | `export`: oldest to newest. The default is newest first. |
+| `--media images\|all` | `export`: copy media files (see [Media export](#media-export---media)). |
+| `--media-root DIR` | `export`: folder containing `Media/`. Needs `--media`. |
+| `--format`, `--sort` | `list`: output format, and order (`last` by default). |
+| `-n`, `--limit N` | `topics`: number of topics (default 15). |
+| `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
 
-Notes:
+`list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
 
-- `--stats` and `--topics` can be combined; the stats report is printed first.
-- In `--stats` / `--topics` mode the report goes to **stdout** and the `Reading: ...` line goes to
-  **stderr**, so redirecting (`> file.txt`) captures a clean report.
-- Errors are printed to stderr as `error: ...` and the exit status is `1`.
-- `--media` takes an optional value. Only the exact words `images` and `all` are read as its value;
-  anything else after it is parsed as the next option (or as the database path).
+## Shared CLI with messages-utils
 
-## Shared CLI with messages-exporter
-
-`whatsapp-exporter` and its sibling `messages-exporter` (Apple Messages / iMessage) accept
-**the same options**, with the same meaning and the same help text (apart from the program
-name, the source database and the default output directory). Commands therefore transfer 1:1:
-
-```bash
-whatsapp-exporter --stats --party "Ana" --utc
-messages-exporter --stats --party "+39 333 123 4567" --utc
-```
-
-> **Exception:** `--media` and `--media-root` currently exist **only in `whatsapp-exporter`**.
-> `messages-exporter` does not accept them yet, so the two CLIs are not identical until the same
-> change is made there (see [Adding a new mode](#adding-a-new-mode)).
-
-Differences that come from the data, not from the options:
-
-| | whatsapp-exporter | messages-exporter |
-| --- | --- | --- |
-| Source database | `ChatStorage.sqlite` | `chat.db` |
-| Chat names | contact names from WhatsApp | numbers, e-mails and group names only (no Contacts lookup) |
-| `--include-status` | includes status pseudo-chats | accepted, no effect |
-| `--media`, `--media-root` | copy media files | not available yet |
-| Transcript layout | header with `JID`/`Range`, day separators, one line per message | header with participants, blank-line-separated messages |
-| `--party` ID | JID / phone number | chat identifier / phone number / e-mail |
+Both tools have the same subcommands and options. The differences: WhatsApp's `export` also has
+`--media` and `--media-root`, and only WhatsApp has `--include-status`.
 
 ## Selecting a chat with `--party`
 
@@ -192,14 +150,14 @@ Two chats with the same title can always be told apart by JID or phone number.
 
 ## Export mode
 
-Run with no mode flag to write one UTF-8 text file per chat:
+Run `export` (or no subcommand) to write one UTF-8 text file per chat:
 
 ```bash
-whatsapp-exporter                       # auto-detect DB, write to ./whatsapp_export, newest first
-whatsapp-exporter ~/ChatStorage.sqlite -o ~/Desktop/chats --utc
-whatsapp-exporter --party "Family"      # export just one chat
-whatsapp-exporter --oldest-first        # chronological transcripts
-whatsapp-exporter --party "Family" --media   # transcript plus the chat's photos
+whatsapp-utils                       # auto-detect DB, write to ./whatsapp_export, newest first
+whatsapp-utils --db ~/ChatStorage.sqlite -o ~/Desktop/chats --utc
+whatsapp-utils --party "Family"      # export just one chat
+whatsapp-utils --oldest-first        # chronological transcripts
+whatsapp-utils --party "Family" --media images   # transcript plus the chat's photos
 ```
 
 Console output lists each file with its message count, then a summary:
@@ -265,17 +223,16 @@ By default the transcript only mentions where WhatsApp keeps a media file. With 
 also **copies** those files out of WhatsApp's container, so the export is self-contained.
 
 ```bash
-whatsapp-exporter --party "Family" --media            # photos only
-whatsapp-exporter --party "Family" --media images     # same, spelled out
-whatsapp-exporter --media all -o ~/Desktop/chats      # everything, every chat
-whatsapp-exporter ~/backup/ChatStorage.sqlite --media --media-root ~/backup/Message
+whatsapp-utils --party "Family" --media images            # photos only
+whatsapp-utils --media all -o ~/Desktop/chats      # everything, every chat
+whatsapp-utils --db ~/backup/ChatStorage.sqlite --media images --media-root ~/backup/Message
 ```
 
 ### What is copied
 
 | Mode | Message types copied |
 | --- | --- |
-| `--media` / `--media images` | Image |
+| `--media images` | Image |
 | `--media all` | Image, Video, Audio, Document, GIF, Sticker |
 
 Contacts, locations, links and system events have no file, so they are never copied. Each file is
@@ -361,13 +318,13 @@ downloaded. A `, N failed` part is added only when some copies failed.
 - **The media folders are as sensitive as the transcripts.** See
   [Privacy and safety](#privacy-and-safety).
 
-## Statistics mode (`--stats`)
+## Statistics mode (`stats`)
 
 Counts how many messages each sender wrote per **day**, per **ISO week** (Monday to Sunday,
 labelled like `2026-W41 (2026-10-05)` with the Monday date) and per **month**.
 
 ```bash
-whatsapp-exporter --stats --party "Family"
+whatsapp-utils stats --party "Family"
 ```
 
 Illustrative output (names and numbers are made up):
@@ -407,13 +364,13 @@ Behaviour worth knowing:
 - Without `--party`, every chat gets its own report, separated by blank lines. For long-lived chats
   the daily section can be long; redirect to a file or pipe through `less`.
 
-## Topic mode (`--topics`)
+## Topic mode (`topics`)
 
 Lists the topics most discussed in **one** chat, found entirely on-device.
 
 ```bash
-whatsapp-exporter --topics --party "Ana"
-whatsapp-exporter --topics 30 --party "Ana" --lang it --ignore cosa,volta,giorno,roba
+whatsapp-utils topics --party "Ana"
+whatsapp-utils topics -n 30 --party "Ana" --lang it --ignore cosa,volta,giorno,roba
 ```
 
 ### How topics are found
@@ -456,7 +413,7 @@ Top 15 topics: nouns found in the most messages (a message counts once per topic
 
 - **Generic words** ("cosa", "volta", "thing", "time") are the main source of noise. Hide them with
   `--ignore word1,word2,...`.
-- **Length:** `--topics 40` for more, `--topics 8` for fewer.
+- **Length:** `-n 40` for more, `-n 8` for fewer.
 - **Language:** if auto-detection picks the wrong language (chats mixing two languages are
   common), force it with `--lang`.
 - The thresholds (minimum 5 messages per topic, 5 parties shown, 110-character examples) are
@@ -480,7 +437,7 @@ With `--media`, the same setting decides the timestamp in the copied files' name
   ever read by the file copy.
 - **Media is copied, never moved.** With `--media`, files in WhatsApp's `Message/Media` folder are
   only read; the copies are written to the output directory.
-- **Local only.** No network access is used anywhere. `--topics` uses on-device NaturalLanguage
+- **Local only.** No network access is used anywhere. `topics` uses on-device NaturalLanguage
   models, and `--media` never downloads anything.
 - **Sensitive output.** Transcripts, stats and topic reports contain private conversations
   (including other people's messages), and the `_media` folders contain their photos, videos and
@@ -493,11 +450,11 @@ With `--media`, the same setting decides the timestamp in the copied files' name
 | Symptom | Cause / fix |
 | --- | --- |
 | `Operation not permitted` | Grant your terminal **Full Disk Access** and restart it. |
-| `could not auto-detect ChatStorage.sqlite` | Pass the database path explicitly as the first argument. |
+| `could not auto-detect ChatStorage.sqlite` | Pass the database path with `--db`. |
 | `table ZWACHATSESSION not found - is this a WhatsApp ChatStorage.sqlite?` | The file isn't a WhatsApp database, or the schema differs from the one this tool targets. |
 | `no chat matches '...'` | Check the spelling, or try the phone number. A plain export (no `--party`) prints every chat title on the console. |
 | `'...' matches N chats` | Be more specific: use the full name, the phone number or the JID. |
-| `--topics works on a single chat: add --party NAME` | `--topics` needs exactly one chat. |
+| `topics needs --party NAME` | `topics` needs exactly one chat. |
 | `--media-root needs --media` | `--media-root` only makes sense together with `--media`. |
 | `warning: no 'Media' folder found under ...` | The media isn't where the tool looked. Pass `--media-root` with the folder that contains `Media/` (by default `.../group.net.whatsapp.WhatsApp.shared/Message`). |
 | Many `(file not on disk: ...)` lines | The files were never downloaded, were deleted, or live somewhere else (e.g. when exporting a copied database). Check one path by hand: `ls "<media root>/Media/..."`. |
@@ -507,37 +464,28 @@ With `--media`, the same setting decides the timestamp in the copied files' name
 | `warning: no part-of-speech model for 'xx'` | macOS has no noun tagger for that language. The tool falls back to all words of 5+ letters, which gives weak topics. Try another `--lang` or add many `--ignore` words. |
 | `no analysable text messages in this chat` | The chat has no plain text messages with a valid date. |
 | Many generic topics | Use `--ignore`. |
-| Counts differ from the WhatsApp app | System events, undated messages and (for `--topics`) all non-text messages are excluded. |
+| Counts differ from the WhatsApp app | System events, undated messages and (for `topics`) all non-text messages are excluded. |
 
 ## Project layout and internals
 
 ```
 WhatsApp/
 ├── Package.swift                     Swift package manifest (macOS 13+)
-├── README.md                         this file
-└── Sources/
-    ├── CSQLite/                      system-library target exposing sqlite3 to Swift
-    │   ├── module.modulemap
-    │   └── shim.h
-    └── WhatsAppExporter/
-        └── main.swift                the whole CLI
+├── Sources/
+│   ├── CSQLite/                      system-library target exposing sqlite3 to Swift
+│   └── WhatsAppUtils/
+│       ├── WhatsAppUtils.swift           entry point and subcommands
+│       ├── ChatSelection.swift       shared options, date window, report helpers
+│       ├── ChatStore.swift           database snapshot, queries, --party matching
+│       ├── ExportCommand.swift       `export`
+│       ├── ListCommand.swift         `list`
+│       ├── StatsCommand.swift        `stats`
+│       └── TopicsCommand.swift       `topics`
+└── Tests/WhatsAppUtilsTests/         date window and fixture-database tests (`swift test`)
 ```
 
-`main.swift` is organised in these parts:
-
-| Part | Purpose |
-| --- | --- |
-| `SQLiteDatabase`, `SQLiteRow`, `SQLiteValue` | Thin read-only wrapper over the C sqlite3 API. |
-| `Options`, `MediaMode`, `parseArguments`, `usage` | Command-line parsing. |
-| `resolveDatabase`, `makeSnapshot` | Locating and safely copying the database. |
-| `chatTitle`, `senderName` | Shared naming logic used by export, stats and topics. |
-| `messageBody` | One message's text, with a placeholder for media. Takes an optional replacement for the file reference (used by `--media`). |
-| `MediaExport`, `resolveMedia`, `exportMedia` | `--media`: locating a media file and copying it, with running totals for the summary line. |
-| `exportChat` | Transcript writer. |
-| `selectChat` | `--party` matching. |
-| `computeStats`, `renderSection`, `statsReport` | `--stats`. |
-| `extractTopics`, `topicsReport` | `--topics`. |
-| `WhatsAppExporter.main` | Entry point that wires the modes together. |
+`ChatSelection`, `ListCommand`, `StatsCommand` and `TopicsCommand` are identical in `WhatsApp` and
+`Messages`: change both together. The only third-party dependency is `swift-argument-parser`.
 
 ### Database tables and fields used
 
@@ -551,19 +499,9 @@ WhatsApp/
 
 Dates are Core Data timestamps: seconds since **2001-01-01 UTC**.
 
-### Adding a new mode
-
-1. Add a flag to `Options` and parse it in `parseArguments`.
-2. Add a line to `usage()`.
-3. In `WhatsAppExporter.main`, add the mode next to the `--stats` / `--topics` branch (the chats
-   have already been filtered and, if requested, narrowed down by `--party` at that point).
-4. Reuse `senderName` / `chatTitle` so every mode names people the same way.
-5. Make the same change in `messages-exporter` (options, help text and parser are meant to stay identical).
-   `--media` / `--media-root` are the one place where this has not been done yet.
-
 ## Known limitations
 
-- **Text only for topics.** Voice notes, images and other media are invisible to `--topics`.
+- **Text only for topics.** Voice notes, images and other media are invisible to `topics`.
 - **Single-word topics.** Topics are single nouns; multi-word concepts are split, and near-synonyms
   ("job", "office") are separate topics.
 - **Generic nouns** rank high in some languages until you add them to `--ignore`.
@@ -574,7 +512,7 @@ Dates are Core Data timestamps: seconds since **2001-01-01 UTC**.
   A future schema change may require updating the SQL.
 - **Media is only copied if it is on disk.** Deleted/expired media is exported as a placeholder
   only, and media that was never downloaded is not fetched (see [Media export](#media-export---media)).
-- **No media in `--stats` / `--topics`.** `--media` only applies to the export mode.
+- **No media in `stats` / `topics`.** `--media` only applies to the export mode.
 
 ## Ideas for future work
 
@@ -585,6 +523,6 @@ Dates are Core Data timestamps: seconds since **2001-01-01 UTC**.
 - Topic **timelines** (topic mentions per month per sender).
 - Optional local-LLM backend (for example through a local server) for richer topic and tone
   analysis, kept strictly opt-in and on-device.
-- CSV/JSON output for `--stats` and `--topics`.
-- `--media` / `--media-root` for `messages-exporter`, to restore the identical CLI.
+- CSV/JSON output for `stats` and `topics`.
+- `--media` / `--media-root` for `messages-utils`, to restore the identical CLI.
 - An HTML export that shows the copied images inline next to the messages.

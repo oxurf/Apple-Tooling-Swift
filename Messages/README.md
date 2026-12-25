@@ -1,18 +1,18 @@
-# messages-exporter
+# messages-utils
 
-A small, dependency-free macOS command-line tool (Swift) that reads the local Apple Messages
+A small, macOS command-line tool (Swift) that reads the local Apple Messages
 database (`chat.db`, iMessage and SMS) and can:
 
 1. **Export** every conversation to a readable, one-file-per-conversation text transcript.
-2. **Count messages** per sender per day, ISO week and month (`--stats`).
-3. **Extract the main topics** of a conversation, with who talks about them and when (`--topics`).
+2. **Count messages** per sender per day, ISO week and month (`stats`).
+3. **Extract the main topics** of a conversation, with who talks about them and when (`topics`).
 
 Everything runs locally. The tool never touches the network, never modifies your Messages data,
 and the topic extraction uses Apple's on-device NaturalLanguage framework (no cloud, no model download).
 
-> `messages-exporter` has **exactly the same command-line options** as its sibling
-> `whatsapp-exporter`, so the commands you know from one work unchanged on the other.
-> See [Shared CLI with whatsapp-exporter](#shared-cli-with-whatsapp-exporter).
+> `messages-utils` has **exactly the same command-line options** as its sibling
+> `whatsapp-utils`, so the commands you know from one work unchanged on the other.
+> See [Shared CLI with whatsapp-utils](#shared-cli-with-whatsapp-utils).
 
 ---
 
@@ -23,11 +23,11 @@ and the topic extraction uses Apple's on-device NaturalLanguage framework (no cl
 - [Where the database lives](#where-the-database-lives)
 - [Quick start](#quick-start)
 - [Command-line reference](#command-line-reference)
-- [Shared CLI with whatsapp-exporter](#shared-cli-with-whatsapp-exporter)
+- [Shared CLI with whatsapp-utils](#shared-cli-with-whatsapp-utils)
 - [Selecting a chat with `--party`](#selecting-a-chat-with---party)
 - [Export mode](#export-mode)
-- [Statistics mode (`--stats`)](#statistics-mode---stats)
-- [Topic mode (`--topics`)](#topic-mode---topics)
+- [Statistics mode (`stats`)](#statistics-mode-stats)
+- [Topic mode (`topics`)](#topic-mode-topics)
 - [Time zones](#time-zones)
 - [Privacy and safety](#privacy-and-safety)
 - [Troubleshooting](#troubleshooting)
@@ -44,9 +44,9 @@ and the topic extraction uses Apple's on-device NaturalLanguage framework (no cl
 | OS | macOS 13 (Ventura) or later |
 | Hardware | Intel **and** Apple silicon Macs |
 | Toolchain | Swift 5.9+ (Xcode or the Command Line Tools) |
-| Libraries | System `sqlite3` and the built-in `NaturalLanguage` framework. No third-party packages. |
+| Libraries | System `sqlite3` and the built-in `NaturalLanguage` framework. Plus `swift-argument-parser`, fetched on the first build. |
 
-`--topics` relies on NaturalLanguage language models that ship with macOS. Which languages have
+`topics` relies on NaturalLanguage language models that ship with macOS. Which languages have
 part-of-speech and lemmatization models depends on your macOS version; the tool checks this at
 runtime and prints a warning on stderr when something is missing (see [Troubleshooting](#troubleshooting)).
 
@@ -57,14 +57,14 @@ cd Messages
 swift build -c release
 ```
 
-The binary is produced at `.build/release/messages-exporter`. To use it from anywhere:
+The binary is produced at `.build/release/messages-utils`. To use it from anywhere:
 
 ```bash
-sudo cp .build/release/messages-exporter /usr/local/bin/
-messages-exporter --help
+sudo cp .build/release/messages-utils /usr/local/bin/
+messages-utils --help
 ```
 
-Or run it without installing: `swift run messages-exporter --stats --party "+39 333 123 4567"`.
+Or run it without installing: `swift run messages-utils stats --party "+39 333 123 4567"`.
 
 ## Where the database lives
 
@@ -82,74 +82,43 @@ You can also pass any `chat.db` path explicitly, for example a copy from another
 ## Quick start
 
 ```bash
-# Export all conversations to ./messages_export/ (newest message first)
-messages-exporter
-
-# Same, but oldest message first, with "Marco" as the label for your own messages
-messages-exporter --oldest-first --me Marco
-
-# Message counts per sender (daily / weekly / monthly) for one conversation
-messages-exporter --stats --party "+39 333 123 4567"
-
-# The 20 most-discussed topics of one conversation
-messages-exporter --topics 20 --party "Weekend Trip"
-
-# Stats and topics together, saved to a file (reports go to stdout)
-messages-exporter --stats --topics --party "Weekend Trip" > trip-report.txt
+messages-utils                                   # export every chat (export is the default)
+messages-utils list --sort count                 # which chats exist?
+messages-utils --party "+39 333 123 4567" --from 2026-01-01 # export one chat, this year
+messages-utils stats --party "+39 333 123 4567"             # messages per sender per day, week and month
+messages-utils topics --party "+39 333 123 4567" -n 20      # the 20 most-discussed topics
 ```
 
 ## Command-line reference
 
 ```
-messages-exporter [DB] [-o|--output DIR] [--me NAME] [--oldest-first] [--utc]
-                  [--include-status] [--party NAME] [--stats]
-                  [--topics [N]] [--lang CODE] [--ignore WORD,WORD,...]
+messages-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first]
+messages-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
+messages-utils stats   [SELECTION]
+messages-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
+
+SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
 
 | Option | Description |
 | --- | --- |
-| `DB` | Path to `chat.db`. Auto-detected if omitted (see above). |
-| `-o`, `--output DIR` | Output directory for the export (default `./messages_export`). `--out` is accepted as an alias (it was the original spelling). Ignored with `--stats` / `--topics`. |
-| `--me NAME` | Label for your own messages in exports and reports (default `Me`). |
-| `--oldest-first` | Export messages oldest to newest. The default is **newest first**. Affects the export only. |
-| `--utc` | Use UTC instead of local time, both for timestamps and for day/week/month boundaries. |
-| `--include-status` | Accepted for compatibility with `whatsapp-exporter` and **ignored**: Messages has no status pseudo-chats. |
-| `--party NAME` | Process only one conversation. Matches the group name, phone number, e-mail address or chat identifier. See [below](#selecting-a-chat-with---party). Works with and without `--stats`. |
-| `--stats` | Print message counts per sender per day, ISO week and month instead of exporting. Covers every conversation unless `--party` is given. |
-| `--topics [N]` | Print the `N` (default 15) most-discussed topics of one conversation. **Requires `--party`.** |
-| `--lang CODE` | Language of the chat for `--topics`, e.g. `it`, `en`, `es` (default: auto-detect). |
-| `--ignore W1,W2,...` | Comma-separated nouns to exclude from `--topics` (case- and accent-insensitive). |
-| `-h`, `--help` | Show usage. |
+| `--db PATH` | Path to `chat.db`. Auto-detected if omitted. |
+| `--party NAME` | Only one chat. See [below](#selecting-a-chat-with---party). |
+| `--from DATE`, `--to DATE` | Only messages in this window: `YYYY-MM-DD` (`--to` includes the whole day) or a date-time. Local time, or UTC with `--utc`. Undated messages are left out when either is given. |
+| `--me NAME` | Label for your own messages (default `Me`). |
+| `--utc` | Use UTC for dates, timestamps and day/week/month boundaries. |
+| `-o`, `--output DIR` | `export`: output directory (default `./messages_export`). |
+| `--oldest-first` | `export`: oldest to newest. The default is newest first. |
+| `--format`, `--sort` | `list`: output format, and order (`last` by default). |
+| `-n`, `--limit N` | `topics`: number of topics (default 15). |
+| `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
 
-Notes:
+`list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
 
-- `--stats` and `--topics` can be combined; the stats report is printed first.
-- In `--stats` / `--topics` mode the report goes to **stdout** and the `Reading: ...` line goes to
-  **stderr**, so redirecting (`> file.txt`) captures a clean report.
-- Errors are printed to stderr as `error: ...` and the exit status is `1`.
+## Shared CLI with whatsapp-utils
 
-## Shared CLI with whatsapp-exporter
-
-`messages-exporter` and `whatsapp-exporter` accept **exactly the same options**, with the same
-meaning and the same help text (apart from the program name, the source database and the default
-output directory). Commands therefore transfer 1:1:
-
-```bash
-messages-exporter --stats --party "+39 333 123 4567" --utc
-whatsapp-exporter --stats --party "Ana" --utc
-```
-
-Differences that come from the data, not from the options:
-
-| | messages-exporter | whatsapp-exporter |
-| --- | --- | --- |
-| Source database | `chat.db` | `ChatStorage.sqlite` |
-| Chat names | numbers, e-mails and group names only (no Contacts lookup) | contact names from WhatsApp |
-| `--include-status` | accepted, no effect | includes status pseudo-chats |
-| Transcript layout | header with participants, blank-line-separated messages | header with `JID`/`Range`, day separators, one line per message |
-| `--party` ID | chat identifier / phone number / e-mail | JID / phone number |
-
-When you add or change an option, change it in both tools so the contract stays identical.
+Both tools have the same subcommands and options. The differences: WhatsApp's `export` also has
+`--media` and `--media-root`, and only WhatsApp has `--include-status`.
 
 ## Selecting a chat with `--party`
 
@@ -181,13 +150,13 @@ identifier; matching on a participant's number is usually the easier way to find
 
 ## Export mode
 
-Run with no mode flag to write one UTF-8 text file per conversation:
+Run `export` (or no subcommand) to write one UTF-8 text file per conversation:
 
 ```bash
-messages-exporter                          # auto-detect DB, write to ./messages_export, newest first
-messages-exporter ~/chat.db -o ~/Desktop/chats --utc
-messages-exporter --party "Weekend Trip"   # export just one conversation
-messages-exporter --oldest-first           # chronological transcripts
+messages-utils                          # auto-detect DB, write to ./messages_export, newest first
+messages-utils --db ~/chat.db -o ~/Desktop/chats --utc
+messages-utils --party "Weekend Trip"   # export just one conversation
+messages-utils --oldest-first           # chronological transcripts
 ```
 
 The final line summarises the run:
@@ -241,13 +210,13 @@ Order:        most recent first
 - **Merged:** all `chat` rows with the same identifier (iMessage + SMS threads), with messages
   de-duplicated by their row id.
 
-## Statistics mode (`--stats`)
+## Statistics mode (`stats`)
 
 Counts how many messages each sender wrote per **day**, per **ISO week** (Monday to Sunday,
 labelled like `2026-W41 (2026-10-05)` with the Monday date) and per **month**.
 
 ```bash
-messages-exporter --stats --party "Weekend Trip"
+messages-utils stats --party "Weekend Trip"
 ```
 
 Illustrative output (names and numbers are made up):
@@ -285,13 +254,13 @@ Behaviour worth knowing:
 - Without `--party`, every conversation gets its own report, separated by blank lines. For
   long-lived chats the daily section can be long; redirect to a file or pipe through `less`.
 
-## Topic mode (`--topics`)
+## Topic mode (`topics`)
 
 Lists the topics most discussed in **one** conversation, found entirely on-device.
 
 ```bash
-messages-exporter --topics --party "Weekend Trip"
-messages-exporter --topics 30 --party "+39 333 123 4567" --lang it --ignore cosa,volta,giorno,roba
+messages-utils topics --party "Weekend Trip"
+messages-utils topics -n 30 --party "+39 333 123 4567" --lang it --ignore cosa,volta,giorno,roba
 ```
 
 ### How topics are found
@@ -331,7 +300,7 @@ Top 15 topics: nouns found in the most messages (a message counts once per topic
 
 - **Generic words** ("cosa", "volta", "thing", "time") are the main source of noise. Hide them with
   `--ignore word1,word2,...`.
-- **Length:** `--topics 40` for more, `--topics 8` for fewer.
+- **Length:** `-n 40` for more, `-n 8` for fewer.
 - **Language:** if auto-detection picks the wrong language (chats mixing two languages are
   common), force it with `--lang`.
 - The thresholds (minimum 5 messages per topic, 5 parties shown, 110-character examples) are
@@ -351,7 +320,7 @@ calendar year near January 1.
   recent messages are included) into a temporary directory, opens the **copy** read-only, and
   deletes the temporary directory when it exits. Your original database is only ever read by the
   file copy.
-- **Local only.** No network access is used anywhere. `--topics` uses on-device NaturalLanguage
+- **Local only.** No network access is used anywhere. `topics` uses on-device NaturalLanguage
   models.
 - **Sensitive output.** Transcripts, stats and topic reports contain private conversations
   (including other people's messages). Store and share them accordingly.
@@ -361,44 +330,37 @@ calendar year near January 1.
 | Symptom | Cause / fix |
 | --- | --- |
 | `Operation not permitted` / `Unable to copy chat.db` | Grant your terminal **Full Disk Access** and restart it. |
-| `could not auto-detect chat.db` | Pass the database path explicitly as the first argument. |
+| `could not auto-detect chat.db` | Pass the database path with `--db`. |
 | `table chat not found - is this a Messages chat.db?` | The file isn't a Messages database, or its schema differs from the one this tool targets. |
 | `no chat matches '...'` | Check the spelling or try the phone number / e-mail. Contact names are not available (see above). A plain export (no `--party`) writes one file per conversation, named after its identifier. |
 | `'...' matches N chats` | Be more specific: use the full number, e-mail or chat identifier. |
-| `--topics works on a single chat: add --party NAME` | `--topics` needs exactly one conversation. |
+| `topics needs --party NAME` | `topics` needs exactly one conversation. |
 | `could not detect the chat language` | Pass `--lang`, e.g. `--lang it`. |
 | `warning: no part-of-speech model for 'xx'` | macOS has no noun tagger for that language. The tool falls back to all words of 5+ letters, which gives weak topics. Try another `--lang` or add many `--ignore` words. |
 | `no analysable text messages in this chat` | The conversation has no plain text messages with a valid date. |
 | Message text missing in an export | The text is only in `attributedBody` and could not be decoded; the decoder is best-effort (see limitations). |
-| Counts differ from the Messages app | Tapbacks, group events and empty messages are excluded; for `--topics` all non-text messages are too. |
+| Counts differ from the Messages app | Tapbacks, group events and empty messages are excluded; for `topics` all non-text messages are too. |
 
 ## Project layout and internals
 
 ```
 Messages/
 ├── Package.swift                     Swift package manifest (macOS 13+)
-├── README.md                         this file
-└── Sources/
-    ├── CSQLite/                      system-library target exposing sqlite3 to Swift
-    │   ├── module.modulemap
-    │   └── shim.h
-    └── MessagesExporter/
-        └── main.swift                the whole CLI
+├── Sources/
+│   ├── CSQLite/                      system-library target exposing sqlite3 to Swift
+│   └── MessagesUtils/
+│       ├── MessagesUtils.swift           entry point and subcommands
+│       ├── ChatSelection.swift       shared options, date window, report helpers
+│       ├── ChatStore.swift           database snapshot, queries, --party matching
+│       ├── ExportCommand.swift       `export`
+│       ├── ListCommand.swift         `list`
+│       ├── StatsCommand.swift        `stats`
+│       └── TopicsCommand.swift       `topics`
+└── Tests/MessagesUtilsTests/         date window and fixture-database tests (`swift test`)
 ```
 
-`main.swift` is organised in these parts:
-
-| Part | Purpose |
-| --- | --- |
-| `SQLiteDatabase`, `SQLiteRow`, `SQLiteValue` | Thin read-only wrapper over the C sqlite3 API. |
-| `Options`, `parseArguments`, `usage` | Command-line parsing (identical to `whatsapp-exporter`). |
-| `resolveDatabase`, `makeSnapshot` | Locating and safely copying the database. |
-| `loadConversations`, `fetchMessages` | Conversation grouping and the shared message query used by every mode. |
-| `exportConversations`, `exportLine` | Transcript writer. |
-| `selectConversation` | `--party` matching. |
-| `computeStats`, `renderSection`, `statsReport` | `--stats`. |
-| `extractTopics`, `topicsReport` | `--topics`. |
-| `MessagesExporter.main` | Entry point that wires the modes together. |
+`ChatSelection`, `ListCommand`, `StatsCommand` and `TopicsCommand` are identical in `WhatsApp` and
+`Messages`: change both together. The only third-party dependency is `swift-argument-parser`.
 
 ### Database tables used
 
@@ -413,15 +375,6 @@ Messages/
 Dates are Core Data timestamps (since **2001-01-01 UTC**). Recent macOS versions store
 **nanoseconds**, older ones seconds; values above 1e11 are treated as nanoseconds.
 
-### Adding a new mode
-
-1. Add a flag to `Options` and parse it in `parseArguments`.
-2. Add a line to `usage()`.
-3. In `MessagesExporter.main`, add the mode next to the `--stats` / `--topics` branch (the
-   conversations have already been narrowed down by `--party` at that point).
-4. Use `fetchMessages` so every mode applies the same inclusion rules and sender labels.
-5. Make the same change in `whatsapp-exporter` (options, help text and parser are meant to stay identical).
-
 ## Known limitations
 
 - **No contact names.** `chat.db` only has numbers and e-mail addresses; there is no Contacts
@@ -429,7 +382,7 @@ Dates are Core Data timestamps (since **2001-01-01 UTC**). Recent macOS versions
 - **Unnamed groups** are known by their `chatNNN...` identifier.
 - **`attributedBody` decoding is best-effort.** Edited or heavily formatted messages may lose text.
 - **Edits, unsent messages and reactions** are not reconstructed; reactions are excluded.
-- **Text only for topics.** Photos, audio and other attachments are invisible to `--topics`.
+- **Text only for topics.** Photos, audio and other attachments are invisible to `topics`.
 - **Single-word topics.** Topics are single nouns; multi-word concepts are split and near-synonyms
   are separate topics. Generic nouns rank high until you add them to `--ignore`.
 - **Sender names can collide.** Two senders with the same label count as one, and a participant
@@ -439,13 +392,6 @@ Dates are Core Data timestamps (since **2001-01-01 UTC**). Recent macOS versions
 
 ## Changes from earlier versions
 
-This version brings the tool to feature parity with `whatsapp-exporter` and unifies the CLI:
-
-- **New options:** `--utc`, `--party`, `--stats`, `--topics [N]`, `--lang`, `--ignore`, and
-  `--include-status` (accepted, no effect).
-- **Renamed:** the output directory option is now `-o` / `--output`; the previous `--out` still
-  works as an alias.
-- **Unchanged:** `--me`, `--oldest-first`, the newest-first default, the transcript layout and the
-  file naming.
-- **Behaviour details:** conversations are processed most-recently-active first, and a
-  `Reading: <path>` line is printed (to stderr in `--stats` / `--topics` mode).
+A clean break: the executable is now `messages-utils`, with `export`, `list`, `stats` and `topics`
+subcommands. `--stats` and `--topics N` became `stats` and `topics -n N`, the database path moved to
+`--db`, and `--out` and `--include-status` were removed. `--from` and `--to` are new.

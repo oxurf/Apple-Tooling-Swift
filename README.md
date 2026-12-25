@@ -6,8 +6,8 @@ be built, installed, archived, and released independently.
 
 | Tool | Package | What it does |
 | --- | --- | --- |
-| `whatsapp-exporter` | [WhatsApp](./WhatsApp/README.md) | Exports WhatsApp chats; message statistics and topics. |
-| `messages-exporter` | [Messages](./Messages/README.md) | Exports Messages conversations; message statistics and topics. |
+| `whatsapp-utils` | [WhatsApp](./WhatsApp/README.md) | Lists and exports WhatsApp chats; message statistics and topics. |
+| `messages-utils` | [Messages](./Messages/README.md) | Lists and exports Messages conversations; message statistics and topics. |
 | `safari-tabs-backup` | [Safari](./Safari) | Incremental backup of Safari's tabs database. |
 | `voice-memos-utils` | [VoiceMemos](./VoiceMemos/README.md) | Finds Voice Memos by date and title; start-time statistics and histogram. |
 | `mail-utils` | [Mail](./Mail/README.md) | Lists and exports Mail conversations as Markdown or HTML; email statistics and topics. |
@@ -22,7 +22,7 @@ be built, installed, archived, and released independently.
 ## Install
 
 `install.sh` in the repository root builds every package in release mode and installs
-the executables into `~/.local/bin`: `whatsapp-exporter`, `messages-exporter`,
+the executables into `~/.local/bin`: `whatsapp-utils`, `messages-utils`,
 `safari-tabs-backup`, `voice-memos-utils` and `mail-utils`.
 
 ```sh
@@ -53,10 +53,10 @@ Installing into ~/.local/bin (copies)
   ✔ built    in 41s
   ✔ copied   ~/.local/bin/mail-utils
 
-▸ Messages (messages-exporter)
+▸ Messages (messages-utils)
   swift build -c release
   ✔ built    in 12s
-  ✔ copied   ~/.local/bin/messages-exporter
+  ✔ copied   ~/.local/bin/messages-utils
 
 ...
 
@@ -88,21 +88,22 @@ Things worth knowing:
 - **Colour** is used for headings, status symbols and warnings, and only when the output goes to a
   terminal. Piped or redirected output is plain text.
 
-## WhatsApp chat exporter
+## WhatsApp utils
 
 Exports WhatsApp chats to one UTF-8 text file per chat. If no database path is
 given, the executable checks the standard WhatsApp Desktop locations and then
 `./ChatStorage.sqlite`. It can also count messages per sender per day, week and
-month (`--stats`) and extract the most-discussed topics of a chat (`--topics`).
+month (`stats`), extract the most-discussed topics of a chat (`topics`) and list chats
+(`list`).
 
 More in its [README.md](./WhatsApp/README.md).
 
-## Messages exporter
+## Messages utils
 
 Exports macOS Messages conversations from `chat.db`, merging threads with the
 same identifier. If no database path is given, the executable checks
 `~/Library/Messages/chat.db` and then `./chat.db`. It accepts exactly the same
-options as the WhatsApp exporter, including `--stats` and `--topics`.
+subcommands as `whatsapp-utils`: `export` (default), `list`, `stats` and `topics`.
 
 More in its [README.md](./Messages/README.md).
 

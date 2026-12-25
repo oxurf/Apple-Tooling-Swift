@@ -5,40 +5,40 @@
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Apple-Tooling-Swift}/WhatsApp",
-            "name": "Debug whatsapp-exporter (WhatsApp)",
-            "target": "whatsapp-exporter",
+            "name": "Debug whatsapp-utils (WhatsApp)",
+            "target": "whatsapp-utils",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug whatsapp-exporter (WhatsApp)"
+            "preLaunchTask": "swift: Build Debug whatsapp-utils (WhatsApp)"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Apple-Tooling-Swift}/WhatsApp",
-            "name": "Release whatsapp-exporter (WhatsApp)",
-            "target": "whatsapp-exporter",
+            "name": "Release whatsapp-utils (WhatsApp)",
+            "target": "whatsapp-utils",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release whatsapp-exporter (WhatsApp)"
+            "preLaunchTask": "swift: Build Release whatsapp-utils (WhatsApp)"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Apple-Tooling-Swift}/Messages",
-            "name": "Debug messages-exporter (Messages)",
-            "target": "messages-exporter",
+            "name": "Debug messages-utils (Messages)",
+            "target": "messages-utils",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug messages-exporter (Messages)"
+            "preLaunchTask": "swift: Build Debug messages-utils (Messages)"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Apple-Tooling-Swift}/Messages",
-            "name": "Release messages-exporter (Messages)",
-            "target": "messages-exporter",
+            "name": "Release messages-utils (Messages)",
+            "target": "messages-utils",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release messages-exporter (Messages)"
+            "preLaunchTask": "swift: Build Release messages-utils (Messages)"
         },
         {
             "type": "swift",

@@ -2,13 +2,20 @@
 import PackageDescription
 
 let package = Package(
-    name: "MessagesExporter",
+    name: "MessagesUtils",
     platforms: [.macOS(.v13)],
     products: [
-        .executable(name: "messages-exporter", targets: ["MessagesExporter"])
+        .executable(name: "messages-utils", targets: ["MessagesUtils"])
+    ],
+    dependencies: [
+        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2")
     ],
     targets: [
         .systemLibrary(name: "CSQLite"),
-        .executableTarget(name: "MessagesExporter", dependencies: ["CSQLite"])
+        .executableTarget(
+            name: "MessagesUtils",
+            dependencies: ["CSQLite", .product(name: "ArgumentParser", package: "swift-argument-parser")]
+        ),
+        .testTarget(name: "MessagesUtilsTests", dependencies: ["MessagesUtils", "CSQLite"]),
     ]
 )
