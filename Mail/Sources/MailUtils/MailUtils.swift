@@ -7,6 +7,6 @@ struct MailUtilsCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "mail-utils",
         abstract: "Utility tool for Apple Mail.",
-        subcommands: [ExportCommand.self, ListCommand.self]
+        subcommands: [ExportCommand.self, ListCommand.self, StatsCommand.self, TopicsCommand.self]
     )
 }

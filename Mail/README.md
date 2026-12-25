@@ -1,9 +1,11 @@
 # mail-utils
 
-Command-line utilities for Apple Mail (Swift). Two subcommands:
+Command-line utilities for Apple Mail (Swift). Four subcommands:
 
 1. **Export** email threads as Markdown and/or HTML, one file per thread (`export`).
 2. **List** the threads found in Mail, with email counts, participants and date ranges, without writing anything (`list`).
+3. **Count emails** per sender per day, ISO week and month (`stats`).
+4. **Extract the main topics** of the threads of an address (`topics`).
 
 Everything runs locally. The tool never touches the network and never modifies your Mail data.
 
@@ -19,6 +21,8 @@ Everything runs locally. The tool never touches the network and never modifies y
 - [Selecting threads with `--party` and `--only`](#selecting-threads-with---party-and---only)
 - [Export mode](#export-mode)
 - [List mode](#list-mode)
+- [Statistics mode (`stats`)](#statistics-mode-stats)
+- [Topic mode (`topics`)](#topic-mode-topics)
 - [Time zones](#time-zones)
 - [Privacy and safety](#privacy-and-safety)
 - [Troubleshooting](#troubleshooting)
@@ -64,6 +68,12 @@ If you don't pass `--mail-directory`, the tool uses the newest `~/Library/Mail/V
 ## Quick start
 
 ```sh
+# Emails per sender per day, week and month
+mail-utils stats --party alice@example.com --my-address me@example.com
+
+# The 20 most-discussed topics with alice
+mail-utils topics --party alice@example.com --limit 20
+
 # Which threads exist?
 mail-utils list
 mail-utils list --party alice@example.com --sort last
@@ -89,13 +99,18 @@ mail-utils export --mail-directory /Volumes/Backup/Library/Mail/V10
 ```
 mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|both] [-v|--verbose]
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
+mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
+mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] --party ADDRESS [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
+
+REPORT OPTIONS:
+  [--my-address ADDRESS]... [--me NAME] [--utc]
 
 SELECTION OPTIONS:
   [-m|--mail-directory PATH] [--from DATE] [--to DATE] [--party ADDRESS]...
   [--only] [--min-messages N] [--include-deleted]
 ```
 
-### Selection options (both subcommands)
+### Selection options (all subcommands)
 
 | Option | Meaning |
 |---|---|
@@ -213,10 +228,39 @@ mail-utils list --party alice@example.com --sort last
 
 Choose the output with `--format table|tsv|json` and the order with `--sort first|last|count|subject` (see [`list` options](#list-options)). The number of threads is printed to stderr when the list is done.
 
+## Statistics mode (`stats`)
+
+Counts the emails each sender wrote per day, ISO week (Monday to Sunday) and month, as one combined report over all selected threads.
+
+```sh
+mail-utils stats --party alice@example.com --only --my-address me@example.com --me Marco
+```
+
+- With `--party`, whole threads are counted, including emails between other people. Add `--only` to count only emails featuring the address.
+- Senders are told apart by address. `--my-address` (repeatable) merges your own addresses under `--me` (default `Me`).
+- Up to 6 senders are shown as a table, more as a list per period.
+- The report goes to stdout and progress to stderr, so it can be redirected to a file.
+
+## Topic mode (`topics`)
+
+Lists the nouns found in the most emails, with dates, peak month, who mentions them and an example. It needs `--party` and runs entirely on-device with Apple's NaturalLanguage framework.
+
+```sh
+mail-utils topics --party alice@example.com --lang it --ignore cosa,grazie,saluti
+```
+
+- Only the newly written text of each email is analysed, plus each thread's subject once.
+- A noun becomes a topic if it appears in at least 5 emails; an email counts once per noun.
+- `-n, --limit` sets the number of topics (default 15). `--lang` overrides language detection.
+- The report says how many emails had no `.emlx` file; for those, only a thread's subject can contribute.
+- Removing quotes is best-effort: `>` lines, HTML blockquotes, "On … wrote:", Outlook "From: / Sent:" blocks, forwarded-message markers and `--` signatures are recognised. Forwarded content after a marker is not analysed. Disclaimers and unmarked signatures remain; use `--ignore` for the noise they add.
+
 ## Time zones
 
+
 - `--from` and `--to` written as a bare `YYYY-MM-DD` are interpreted in your **local time zone**, and `--to` includes the whole day. An ISO 8601 date-time (for example `2024-03-02T09:15:00Z`) is taken as written.
-- **All times in the output are UTC**: the timestamps inside thread files, the index, `list` output and the timestamp at the start of each file name.
+- `stats` and `topics` group and print dates in **local time**, or UTC with `--utc`.
+- **All times in `export` and `list` output are UTC**: the timestamps inside thread files, the index, `list` output and the timestamp at the start of each file name.
 
 ## Privacy and safety
 
@@ -251,6 +295,10 @@ Mail/
 │       ├── SelectionOptions.swift    shared selection options, date parsing, loading
 │       ├── ExportCommand.swift       `export`
 │       ├── ListCommand.swift         `list`
+│       ├── StatsCommand.swift        `stats`
+│       ├── TopicsCommand.swift       `topics`
+│       ├── ReportOptions.swift       options and layout shared by `stats` and `topics`
+│       ├── QuoteStripper.swift       removes quoted history and signatures
 │       ├── Models.swift              errors, logging, Mail location, message and thread model
 │       ├── SQLite.swift              read-only SQLite wrapper, database snapshot
 │       ├── MailStore.swift           the Envelope Index queries
@@ -261,8 +309,8 @@ Mail/
 │       ├── MarkdownRenderer.swift    Markdown output
 │       └── HTMLRenderer.swift        HTML output
 └── Tests/
-    └── MailUtilsTests/
-        └── MailUtilsTests.swift      XCTest suites (text helpers, MIME/.emlx parsing, threading, file matching)
+    ├── MailUtilsTests.swift          XCTest suites (text helpers, MIME/.emlx parsing, threading, file matching)
+    └── ReportTests.swift             date buckets and quote stripping
 ```
 
 ### How it works

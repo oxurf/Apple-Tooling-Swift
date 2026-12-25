@@ -10,7 +10,7 @@ be built, installed, archived, and released independently.
 | `messages-exporter` | [Messages](./Messages/README.md) | Exports Messages conversations; message statistics and topics. |
 | `safari-tabs-backup` | [Safari](./Safari) | Incremental backup of Safari's tabs database. |
 | `voice-memos-utils` | [VoiceMemos](./VoiceMemos/README.md) | Finds Voice Memos by date and title; start-time statistics and histogram. |
-| `mail-utils` | [Mail](./Mail/README.md) | Lists and exports Mail conversations as Markdown or HTML. |
+| `mail-utils` | [Mail](./Mail/README.md) | Lists and exports Mail conversations as Markdown or HTML; email statistics and topics. |
 
 ## Requirements
 
@@ -181,9 +181,15 @@ More in its [README.md](./VoiceMemos/README.md).
 
 A small macOS command-line tool, `mail-utils`, to slice and dice Mail
 conversations for easy exporting to Markdown or HTML. `list` previews the
-threads that would be exported, and `export` writes one file per thread.
+threads that would be exported, and `export` writes one file per thread. `stats`
+counts emails per sender per day, week and month, and `topics` extracts the
+most-discussed topics with a given address.
 
 ```console
+# Statistics and topics
+mail-utils stats --party alice@example.com
+mail-utils topics --party alice@example.com
+
 # Which threads exist?
 mail-utils list --party alice@example.com --sort last
 

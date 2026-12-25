@@ -457,7 +457,7 @@ enum EmlxReader {
         return MIMEParser.parseHeaderBlock(Array(bytes[0..<headerEnd])).first("Message-ID")
     }
 
-    static func parse(url: URL) throws -> ParsedEmail {
+    static func parse(url: URL, stripHTMLQuotes: Bool = false) throws -> ParsedEmail {
         let data = try Data(contentsOf: url)
         let root = MIMEParser.parse(messageBytes(from: [UInt8](data)))
 
@@ -468,7 +468,8 @@ enum EmlxReader {
         if let plain = text.plain, !plain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             body = plain
         } else if let html = text.html {
-            body = MIMEDecoding.htmlToText(html)
+            body = MIMEDecoding.htmlToText(
+                stripHTMLQuotes ? QuoteStripper.markBlockquotes(html) : html)
         } else {
             body = ""
         }
