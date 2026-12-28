@@ -77,7 +77,8 @@ struct VoiceMemosUtils: ParsableCommand {
             --stats prints, instead of paths, the earliest, mean, P75, P95 and latest time \
             of day at which the matching recordings were started (local time zone, whole \
             minutes). --histogram prints a text histogram of those start times; \
-            --bin-minutes sets the bin width. If you record around midnight, use \
+            --bin-minutes sets the bin width and --skip-empty-bins hides bins with no \
+            recordings. If you record around midnight, use \
             --day-start (for example 04:00) so that late-evening and after-midnight \
             recordings are not averaged into a meaningless midday. Statistics also count \
             recordings whose audio file is not on disk.
@@ -131,6 +132,9 @@ struct VoiceMemosUtils: ParsableCommand {
             "Histogram bin width in minutes; must divide 1440 (e.g. 5, 15, 30, 60).",
             valueName: "minutes"))
     var binMinutes: Int = 30
+
+    @Flag(help: "Leave empty bins out of the --histogram output.")
+    var skipEmptyBins = false
 
     @Option(
         help: ArgumentHelp(
@@ -245,7 +249,7 @@ struct VoiceMemosUtils: ParsableCommand {
             sections.append(statsReport(result))
         }
         if histogram {
-            sections.append(result.histogram(binMinutes: binMinutes))
+            sections.append(result.histogram(binMinutes: binMinutes, skipEmptyBins: skipEmptyBins))
         }
         print(sections.joined(separator: "\n\n"))
     }

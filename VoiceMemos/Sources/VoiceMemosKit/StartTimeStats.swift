@@ -52,9 +52,11 @@ public struct StartTimeStats: Sendable, Equatable {
     /// A text histogram of all start times. `binMinutes` must divide 1440.
     ///
     /// Each row is `<bin start> <count> | <bar>`. Leading and trailing empty bins are trimmed,
-    /// empty bins in between are kept (without trailing whitespace), and any non-empty bin
-    /// gets at least one block.
-    public func histogram(binMinutes: Int = 30, barWidth: Int = 40) -> String {
+    /// empty bins in between are kept (without trailing whitespace) unless `skipEmptyBins`
+    /// is set, and any non-empty bin gets at least one block.
+    public func histogram(
+        binMinutes: Int = 30, barWidth: Int = 40, skipEmptyBins: Bool = false
+    ) -> String {
         precondition(binMinutes > 0 && 1440 % binMinutes == 0, "binMinutes must divide 1440")
         var counts = [Int](repeating: 0, count: 1440 / binMinutes)
         for offset in offsets { counts[offset / binMinutes] += 1 }
@@ -68,6 +70,7 @@ public struct StartTimeStats: Sendable, Equatable {
         var lines = ["Start times, \(binMinutes)-minute bins (n=\(count))"]
         for bin in first...last {
             let n = counts[bin]
+            if skipEmptyBins && n == 0 { continue }
             let length = n == 0 ? 0 : max(1, n * barWidth / peak)
             let paddedCount =
                 String(repeating: " ", count: countWidth - String(n).count) + String(n)

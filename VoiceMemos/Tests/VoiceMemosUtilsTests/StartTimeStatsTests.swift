@@ -56,4 +56,15 @@ struct StartTimeStatsTests {
         #expect(lines[2] == "08:00 0 |")  // empty inner bin, no trailing space
         #expect(lines[3] == "09:00 1 | █████")  // 1 * 10 / 2 = 5
     }
+
+    @Test func histogramCanSkipEmptyBins() throws {
+        let stats = try #require(
+            StartTimeStats(
+                dates: [date(7, 40), date(7, 50), date(9, 10)], calendar: utc))
+        let lines = stats.histogram(binMinutes: 60, barWidth: 10, skipEmptyBins: true)
+            .split(separator: "\n").map(String.init)
+        #expect(lines.count == 3)  // header + 07:00, 09:00
+        #expect(lines[1] == "07:00 2 | ██████████")
+        #expect(lines[2] == "09:00 1 | █████")
+    }
 }

@@ -89,7 +89,7 @@ swift run voice-memos-utils --help
 ```
 voice-memos-utils [--date <YYYY-MM-DD>] [--from <YYYY-MM-DD>] [--to <YYYY-MM-DD>]
          [--search <expression>]
-         [--stats] [--histogram] [--bin-minutes <minutes>] [--day-start <HH:MM>]
+         [--stats] [--histogram] [--bin-minutes <minutes>] [--skip-empty-bins] [--day-start <HH:MM>]
          [--describe] [--db <path>] [--include-missing]
 ```
 
@@ -156,6 +156,7 @@ With `--stats` and/or `--histogram`, the tool prints a **report** instead of pat
 | `--stats` | Print start-time statistics (earliest, mean, P75, P95, latest) instead of paths. See [Start-time statistics](#start-time-statistics). |
 | `--histogram` | Print a text histogram of start times. Can be combined with `--stats`. |
 | `--bin-minutes <minutes>` | Histogram bin width in minutes. Must divide 1440 (for example 5, 10, 15, 30, 60). Default `30`. |
+| `--skip-empty-bins` | Leave bins with no recordings out of the histogram. |
 | `--day-start <HH:MM>` | The time at which a "day" begins for `--stats` / `--histogram`. Default `00:00`. See [Recording around midnight](#recording-around-midnight---day-start). |
 | `--describe`, `-d` | Print `Description:` and `Path:` lines for each match instead of just the path. See [Output](#output). Cannot be combined with `--stats` or `--histogram`. |
 | `--db <path>` | Path to `CloudRecordings.db`. Defaults to the macOS Sonoma (14) and later location. |
@@ -296,7 +297,7 @@ Start times, 60-minute bins (n=137)
 
 - `--bin-minutes` sets the bin width (default 30). It must divide 1440 evenly, so 5, 10, 15, 20, 30, 60, 120 and so on are fine, while 25 is rejected. Narrow bins give detail, wide bins give a clearer shape. One-minute bins are rarely useful, since most days have far fewer than 1440 recordings.
 - The label is the bin's **start time**; the 08:00 row covers 08:00 to 08:59 above.
-- Leading and trailing empty bins are trimmed. Empty bins *inside* the range are kept, so gaps stay visible.
+- Leading and trailing empty bins are trimmed. Empty bins *inside* the range are kept, so gaps stay visible, unless you pass `--skip-empty-bins`.
 - Bars are scaled so the busiest bin is 40 characters wide. Any non-empty bin gets at least one block, so a single outlier never disappears.
 - With `--day-start`, bins run from the day start onwards and wrap around midnight, so the rows stay in chronological order of the "day".
 - The histogram is plain text, so it can be piped, saved or pasted anywhere.
@@ -307,7 +308,7 @@ Start times, 60-minute bins (n=137)
 
 - `--stats` and `--histogram` replace the path listing. Output goes to **stdout**; messages go to **stderr**.
 - `--describe` cannot be combined with either of them.
-- `--bin-minutes` and `--day-start` only matter with `--stats` / `--histogram`.
+- `--bin-minutes`, `--skip-empty-bins` and `--day-start` only matter with `--stats` / `--histogram`.
 
 ## Permissions
 
