@@ -116,7 +116,7 @@ SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--u
 | `--format`, `--sort` | `list`: output format, and order (`last` by default). |
 | `-n`, `--limit N` | `topics`: number of topics (default 15). |
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
-| `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5`). |
+| `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5.4-mini`). |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
 

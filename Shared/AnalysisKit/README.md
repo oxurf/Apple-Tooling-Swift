@@ -26,7 +26,7 @@ let context = ConversationContext(
     conversationName: "selected conversation",
     entries: entries)
 let anonymized = ConversationAnonymizer.anonymize(context)
-let provider = try AnalysisProviderRegistry.make(provider: "openai", model: "gpt-5")
+let provider = try AnalysisProviderRegistry.make(provider: "openai", model: "gpt-5.4-mini")
 let answer = try provider.answer(question: question, about: anonymized.context)
 print(anonymized.restore(answer))
 ```

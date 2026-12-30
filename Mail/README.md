@@ -133,7 +133,7 @@ SELECTION OPTIONS:
 | Option | Meaning |
 |---|---|
 | `--provider` | LLM provider. Currently `openai`. |
-| `--model` | Model name. Default: `gpt-5`. |
+| `--model` | Model name. Default: `gpt-5.4-mini`. |
 
 ### `export` options
 
