@@ -7,9 +7,10 @@ A small, macOS command-line tool (Swift) that reads the local WhatsApp
 2. **Copy the media** (photos, and optionally video, audio and more) of those chats next to the transcripts (`--media`).
 3. **Count messages** per sender per day, ISO week and month (`stats`).
 4. **Extract the main topics** of a conversation, with who talks about them and when (`topics`).
+5. **Ask an LLM questions** about selected conversation text (`analyse`, currently OpenAI).
 
-Everything runs locally. The tool never touches the network, never modifies your WhatsApp data,
-and the topic extraction uses Apple's on-device NaturalLanguage framework (no cloud, no model download).
+Exports, statistics and topic extraction run locally. `analyse` sends the selected text messages to
+the configured LLM provider. The tool never modifies your WhatsApp data.
 
 ---
 
@@ -26,6 +27,7 @@ and the topic extraction uses Apple's on-device NaturalLanguage framework (no cl
 - [Media export (`--media`)](#media-export---media)
 - [Statistics mode (`stats`)](#statistics-mode-stats)
 - [Topic mode (`topics`)](#topic-mode-topics)
+- [LLM analysis (`analyse`)](#llm-analysis-analyse)
 - [Time zones](#time-zones)
 - [Privacy and safety](#privacy-and-safety)
 - [Troubleshooting](#troubleshooting)
@@ -91,6 +93,7 @@ whatsapp-utils list --sort count                 # which chats exist?
 whatsapp-utils --party "Ana" --from 2026-01-01 # export one chat, this year
 whatsapp-utils stats --party "Ana"             # messages per sender per day, week and month
 whatsapp-utils topics --party "Ana" -n 20      # the 20 most-discussed topics
+OPENAI_API_KEY=... whatsapp-utils analyse --party "Ana" "What plans did we make?"
 ```
 
 ## Command-line reference
@@ -100,6 +103,7 @@ whatsapp-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first] [--media 
 whatsapp-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 whatsapp-utils stats   [SELECTION]
 whatsapp-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
+whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] QUESTION
 
 SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -119,8 +123,38 @@ SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DAT
 | `--format`, `--sort` | `list`: output format, and order (`last` by default). |
 | `-n`, `--limit N` | `topics`: number of topics (default 15). |
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
+| `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-4.1-mini`). |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
+
+## LLM analysis (`analyse`)
+
+`analyse` sends all selected non-empty text messages, in chronological order, to an LLM and prints
+its answer. The normal selection options apply: use `--party` for one chat, `--from` and `--to` for
+a date window, or omit `--party` to include all chats. For example:
+
+```bash
+export OPENAI_API_KEY="..."
+whatsapp-utils analyse --party "Ana" --from 2026-01-01 "What decisions did we make?"
+whatsapp-utils analyse --db ~/ChatStorage.sqlite --model gpt-4.1 "Summarize the main disagreements."
+```
+
+The API key is read from `OPENAI_API_KEY`; it is never stored in the package or passed as a CLI
+argument. Before sending, `analyse` replaces chat titles and participant labels with stable aliases
+(`Conversation 1`, `Participant 1`) and replaces occurrences of those labels, email addresses, phone
+numbers and URLs in message text with placeholders. Dates remain so the model can answer questions
+about timing. The alias mapping stays in memory for the duration of the command, and matching
+conversation and participant aliases in the answer are restored locally before printing. Redacted
+email, phone and URL placeholders remain placeholders in the answer. Attachments without text are
+not included. This reduces direct identifiers, but it is not a guarantee of anonymity: message
+content may still identify people through context or details the basic recognizers do not catch.
+The resulting text leaves the machine and is handled under the provider's data policies. Large
+selections may exceed a provider's context limit; this first version sends the full selected text
+and reports the provider error if the request is too large.
+
+The command uses a provider-neutral `ConversationContext` and
+`ConversationAnalysisProvider` interface. `AnalysisProviderRegistry` currently creates the OpenAI
+adapter, leaving other providers and message sources to implement the same small interface.
 
 ## Shared CLI with messages-utils
 
@@ -480,12 +514,19 @@ WhatsApp/
 │       ├── ExportCommand.swift       `export`
 │       ├── ListCommand.swift         `list`
 │       ├── StatsCommand.swift        `stats`
-│       └── TopicsCommand.swift       `topics`
+│       ├── TopicsCommand.swift       `topics`
+│       └── AnalyseCommand.swift      `analyse` (uses AnalysisKit)
 └── Tests/WhatsAppUtilsTests/         date window and fixture-database tests (`swift test`)
+
+../Shared/AnalysisKit/                  reusable conversation analysis library
+└── Sources/AnalysisKit/                provider interface, anonymisation and OpenAI adapter
 ```
 
 `ChatSelection`, `ListCommand`, `StatsCommand` and `TopicsCommand` are identical in `WhatsApp` and
-`Messages`: change both together. The only third-party dependency is `swift-argument-parser`.
+`Messages`: change both together. `Shared/AnalysisKit` is a local package dependency used for LLM
+request handling and privacy processing; `Messages` and `Mail` can use the same library by adding
+the same relative package dependency. The only third-party dependency in this package is
+`swift-argument-parser`.
 
 ### Database tables and fields used
 
