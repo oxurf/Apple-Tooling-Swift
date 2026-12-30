@@ -317,14 +317,18 @@ Top 15 topics: nouns found in the most messages (a message counts once per topic
 answer. The normal selection options apply: use `--party` for one conversation, `--from` and `--to`
 for a date window, or omit `--party` to include every conversation.
 
-```bash
-export OPENAI_API_KEY="..."
+```zsh
+read -s "OPENAI_API_KEY?Paste OpenAI API key: "
+printf '\n'
+export OPENAI_API_KEY
 messages-utils analyse --party "+39 333 123 4567" --from 2026-01-01 "What decisions did we make?"
 messages-utils analyse --db ~/chat.db --model gpt-4.1 "Summarize the main disagreements."
+unset OPENAI_API_KEY
 ```
 
-The key is read from `OPENAI_API_KEY` and is not stored or passed as a CLI argument. Before sending,
-`AnalysisKit` pseudonymises conversation and participant labels and replaces matching labels,
+The silent prompt keeps the key out of shell history and does not echo it while you type. The key is
+read from `OPENAI_API_KEY` and is not stored or passed as a CLI argument. Unset the variable when
+finished. Before sending, `AnalysisKit` pseudonymises conversation and participant labels and replaces matching labels,
 emails, phone numbers and URLs in message text. The aliases in the answer are restored locally;
 email, phone and URL placeholders remain redacted. Dates remain available. This reduces direct
 identifiers but cannot guarantee anonymity, because content and context can still identify people.

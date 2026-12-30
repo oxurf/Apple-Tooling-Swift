@@ -31,6 +31,17 @@ let answer = try provider.answer(question: question, about: anonymized.context)
 print(anonymized.restore(answer))
 ```
 
-The OpenAI adapter reads `OPENAI_API_KEY` from the environment. New backends can conform to
+The OpenAI adapter reads `OPENAI_API_KEY` from the environment. In zsh, use a silent prompt so the
+key does not echo or enter shell history:
+
+```zsh
+read -s "OPENAI_API_KEY?Paste OpenAI API key: "
+printf '\n'
+export OPENAI_API_KEY
+# Run the utility's analyse command here.
+unset OPENAI_API_KEY
+```
+
+New backends can conform to
 `ConversationAnalysisProvider` and be added to `AnalysisProviderRegistry` without changing source
 database adapters.

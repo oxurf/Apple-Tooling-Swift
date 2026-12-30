@@ -93,7 +93,7 @@ whatsapp-utils list --sort count                 # which chats exist?
 whatsapp-utils --party "Ana" --from 2026-01-01 # export one chat, this year
 whatsapp-utils stats --party "Ana"             # messages per sender per day, week and month
 whatsapp-utils topics --party "Ana" -n 20      # the 20 most-discussed topics
-OPENAI_API_KEY=... whatsapp-utils analyse --party "Ana" "What plans did we make?"
+whatsapp-utils analyse --party "Ana" "What plans did we make?" # set the key securely first; see below
 ```
 
 ## Command-line reference
@@ -133,14 +133,19 @@ SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DAT
 its answer. The normal selection options apply: use `--party` for one chat, `--from` and `--to` for
 a date window, or omit `--party` to include all chats. For example:
 
-```bash
-export OPENAI_API_KEY="..."
+```zsh
+read -s "OPENAI_API_KEY?Paste OpenAI API key: "
+printf '\n'
+export OPENAI_API_KEY
 whatsapp-utils analyse --party "Ana" --from 2026-01-01 "What decisions did we make?"
 whatsapp-utils analyse --db ~/ChatStorage.sqlite --model gpt-4.1 "Summarize the main disagreements."
+unset OPENAI_API_KEY
 ```
 
-The API key is read from `OPENAI_API_KEY`; it is never stored in the package or passed as a CLI
-argument. Before sending, `analyse` replaces chat titles and participant labels with stable aliases
+The silent prompt keeps the key out of shell history and does not echo it while you type. The key is
+read from `OPENAI_API_KEY`; it is never stored in the package or passed as a CLI argument. Unset the
+variable when finished. Before sending, `analyse` replaces chat titles and participant labels with
+stable aliases
 (`Conversation 1`, `Participant 1`) and replaces occurrences of those labels, email addresses, phone
 numbers and URLs in message text with placeholders. Dates remain so the model can answer questions
 about timing. The alias mapping stays in memory for the duration of the command, and matching

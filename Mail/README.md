@@ -275,14 +275,18 @@ mail-utils topics --party alice@example.com --lang it --ignore cosa,grazie,salut
 and prints its answer. It applies the same `--party`, `--only`, date, minimum-message and
 deleted-message filters as other Mail commands. Without `--party`, it includes all selected threads.
 
-```sh
-export OPENAI_API_KEY="..."
+```zsh
+read -s "OPENAI_API_KEY?Paste OpenAI API key: "
+printf '\n'
+export OPENAI_API_KEY
 mail-utils analyse --party alice@example.com --from 2025-01-01 "What deadlines did we agree on?"
 mail-utils analyse --mail-directory /Volumes/Backup/Library/Mail/V10 --model gpt-4.1 "Summarize these threads."
+unset OPENAI_API_KEY
 ```
 
-The key is read from `OPENAI_API_KEY`. `AnalysisKit` pseudonymises thread subjects and participant
-labels and replaces matching labels, email addresses, phone numbers and URLs in email bodies before
+The silent prompt keeps the key out of shell history and does not echo it while you type. The key is
+read from `OPENAI_API_KEY`; unset the variable when finished. `AnalysisKit` pseudonymises thread
+subjects and participant labels and replaces matching labels, email addresses, phone numbers and URLs in email bodies before
 the provider call. Participant and subject aliases are restored locally in the answer; email, phone
 and URL placeholders remain redacted. Dates are retained. This reduces direct identifiers but
 cannot guarantee anonymity because message content can still identify people. Attachments are not
