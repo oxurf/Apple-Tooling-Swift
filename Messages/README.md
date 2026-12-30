@@ -6,9 +6,10 @@ database (`chat.db`, iMessage and SMS) and can:
 1. **Export** every conversation to a readable, one-file-per-conversation text transcript.
 2. **Count messages** per sender per day, ISO week and month (`stats`).
 3. **Extract the main topics** of a conversation, with who talks about them and when (`topics`).
+4. **Ask an LLM questions** about selected conversation text (`analyse`, currently OpenAI).
 
-Everything runs locally. The tool never touches the network, never modifies your Messages data,
-and the topic extraction uses Apple's on-device NaturalLanguage framework (no cloud, no model download).
+Exports, statistics and topic extraction run locally. `analyse` sends selected text messages to the
+configured LLM provider. The tool never modifies your Messages data.
 
 > `messages-utils` has **exactly the same command-line options** as its sibling
 > `whatsapp-utils`, so the commands you know from one work unchanged on the other.
@@ -28,6 +29,7 @@ and the topic extraction uses Apple's on-device NaturalLanguage framework (no cl
 - [Export mode](#export-mode)
 - [Statistics mode (`stats`)](#statistics-mode-stats)
 - [Topic mode (`topics`)](#topic-mode-topics)
+- [LLM analysis (`analyse`)](#llm-analysis-analyse)
 - [Time zones](#time-zones)
 - [Privacy and safety](#privacy-and-safety)
 - [Troubleshooting](#troubleshooting)
@@ -87,6 +89,7 @@ messages-utils list --sort count                 # which chats exist?
 messages-utils --party "+39 333 123 4567" --from 2026-01-01 # export one chat, this year
 messages-utils stats --party "+39 333 123 4567"             # messages per sender per day, week and month
 messages-utils topics --party "+39 333 123 4567" -n 20      # the 20 most-discussed topics
+messages-utils analyse --party "+39 333 123 4567" "What plans did we make?"
 ```
 
 ## Command-line reference
@@ -96,6 +99,7 @@ messages-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first]
 messages-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 messages-utils stats   [SELECTION]
 messages-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] QUESTION
 
 SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -112,6 +116,7 @@ SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--u
 | `--format`, `--sort` | `list`: output format, and order (`last` by default). |
 | `-n`, `--limit N` | `topics`: number of topics (default 15). |
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
+| `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-4.1-mini`). |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
 
@@ -306,6 +311,25 @@ Top 15 topics: nouns found in the most messages (a message counts once per topic
 - The thresholds (minimum 5 messages per topic, 5 parties shown, 110-character examples) are
   constants in `TopicSettings` in `main.swift`.
 
+## LLM analysis (`analyse`)
+
+`analyse` sends selected non-empty text messages, in chronological order, to an LLM and prints its
+answer. The normal selection options apply: use `--party` for one conversation, `--from` and `--to`
+for a date window, or omit `--party` to include every conversation.
+
+```bash
+export OPENAI_API_KEY="..."
+messages-utils analyse --party "+39 333 123 4567" --from 2026-01-01 "What decisions did we make?"
+messages-utils analyse --db ~/chat.db --model gpt-4.1 "Summarize the main disagreements."
+```
+
+The key is read from `OPENAI_API_KEY` and is not stored or passed as a CLI argument. Before sending,
+`AnalysisKit` pseudonymises conversation and participant labels and replaces matching labels,
+emails, phone numbers and URLs in message text. The aliases in the answer are restored locally;
+email, phone and URL placeholders remain redacted. Dates remain available. This reduces direct
+identifiers but cannot guarantee anonymity, because content and context can still identify people.
+Attachments without text are not included.
+
 ## Time zones
 
 By default all timestamps and day/week/month boundaries use your **local time zone**; the zone
@@ -320,8 +344,8 @@ calendar year near January 1.
   recent messages are included) into a temporary directory, opens the **copy** read-only, and
   deletes the temporary directory when it exits. Your original database is only ever read by the
   file copy.
-- **Local only.** No network access is used anywhere. `topics` uses on-device NaturalLanguage
-  models.
+- **Local by default.** Only `analyse` uses the network; it sends pseudonymised text to the selected
+  provider. `topics` uses on-device NaturalLanguage models.
 - **Sensitive output.** Transcripts, stats and topic reports contain private conversations
   (including other people's messages). Store and share them accordingly.
 
@@ -355,7 +379,8 @@ Messages/
 │       ├── ExportCommand.swift       `export`
 │       ├── ListCommand.swift         `list`
 │       ├── StatsCommand.swift        `stats`
-│       └── TopicsCommand.swift       `topics`
+│       ├── TopicsCommand.swift       `topics`
+│       └── AnalyseCommand.swift      `analyse` via `Shared/AnalysisKit`
 └── Tests/MessagesUtilsTests/         date window and fixture-database tests (`swift test`)
 ```
 

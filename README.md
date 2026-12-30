@@ -7,14 +7,14 @@ be built, installed, archived, and released independently.
 | Tool | Package | What it does |
 | --- | --- | --- |
 | `whatsapp-utils` | [WhatsApp](./WhatsApp/README.md) | Lists and exports WhatsApp chats; message statistics, topics and LLM analysis. |
-| `messages-utils` | [Messages](./Messages/README.md) | Lists and exports Messages conversations; message statistics and topics. |
+| `messages-utils` | [Messages](./Messages/README.md) | Lists and exports Messages conversations; message statistics, topics and LLM analysis. |
 | `safari-tabs-backup` | [Safari](./Safari) | Incremental backup of Safari's tabs database. |
 | `voice-memos-utils` | [VoiceMemos](./VoiceMemos/README.md) | Finds Voice Memos by date and title; start-time statistics and histogram. |
-| `mail-utils` | [Mail](./Mail/README.md) | Lists and exports Mail conversations as Markdown or HTML; email statistics and topics. |
+| `mail-utils` | [Mail](./Mail/README.md) | Lists and exports Mail conversations as Markdown or HTML; email statistics, topics and LLM analysis. |
 
 `Shared/AnalysisKit` is the shared local Swift package for conversation context, provider selection,
-anonymisation and LLM adapters. `whatsapp-utils` uses it for `analyse`; `messages-utils` and
-`mail-utils` can adopt the same dependency when their analysis commands are added.
+anonymisation and LLM adapters. `whatsapp-utils`, `messages-utils` and `mail-utils` use it for their
+`analyse` commands.
 
 ## Requirements
 

@@ -8,13 +8,18 @@ let package = Package(
         .executable(name: "messages-utils", targets: ["MessagesUtils"])
     ],
     dependencies: [
+        .package(path: "../Shared/AnalysisKit"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2")
     ],
     targets: [
         .systemLibrary(name: "CSQLite"),
         .executableTarget(
             name: "MessagesUtils",
-            dependencies: ["CSQLite", .product(name: "ArgumentParser", package: "swift-argument-parser")]
+            dependencies: [
+                "CSQLite",
+                .product(name: "AnalysisKit", package: "AnalysisKit"),
+                .product(name: "ArgumentParser", package: "swift-argument-parser")
+            ]
         ),
         .testTarget(name: "MessagesUtilsTests", dependencies: ["MessagesUtils", "CSQLite"]),
     ]

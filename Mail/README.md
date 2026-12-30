@@ -1,13 +1,15 @@
 # mail-utils
 
-Command-line utilities for Apple Mail (Swift). Four subcommands:
+Command-line utilities for Apple Mail (Swift). Five subcommands:
 
 1. **Export** email threads as Markdown and/or HTML, one file per thread (`export`).
 2. **List** the threads found in Mail, with email counts, participants and date ranges, without writing anything (`list`).
 3. **Count emails** per sender per day, ISO week and month (`stats`).
 4. **Extract the main topics** of the threads of an address (`topics`).
+5. **Ask an LLM questions** about selected email threads (`analyse`, currently OpenAI).
 
-Everything runs locally. The tool never touches the network and never modifies your Mail data.
+Exports, lists, statistics and topic extraction run locally. `analyse` sends selected email text to
+the configured LLM provider. The tool never modifies your Mail data.
 
 ---
 
@@ -23,6 +25,7 @@ Everything runs locally. The tool never touches the network and never modifies y
 - [List mode](#list-mode)
 - [Statistics mode (`stats`)](#statistics-mode-stats)
 - [Topic mode (`topics`)](#topic-mode-topics)
+- [LLM analysis (`analyse`)](#llm-analysis-analyse)
 - [Time zones](#time-zones)
 - [Privacy and safety](#privacy-and-safety)
 - [Troubleshooting](#troubleshooting)
@@ -74,6 +77,9 @@ mail-utils stats --party alice@example.com --my-address me@example.com
 # The 20 most-discussed topics with alice
 mail-utils topics --party alice@example.com --limit 20
 
+# Ask a question about selected threads
+mail-utils analyse --party alice@example.com "What deadlines did we agree on?"
+
 # Which threads exist?
 mail-utils list
 mail-utils list --party alice@example.com --sort last
@@ -101,6 +107,7 @@ mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
 mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] --party ADDRESS [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] QUESTION
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
@@ -255,6 +262,25 @@ mail-utils topics --party alice@example.com --lang it --ignore cosa,grazie,salut
 - The report says how many emails had no `.emlx` file; for those, only a thread's subject can contribute.
 - Removing quotes is best-effort: `>` lines, HTML blockquotes, "On … wrote:", Outlook "From: / Sent:" blocks, forwarded-message markers and `--` signatures are recognised. Forwarded content after a marker is not analysed. Disclaimers and unmarked signatures remain; use `--ignore` for the noise they add.
 
+## LLM analysis (`analyse`)
+
+`analyse` sends text from selected emails, in chronological order within their threads, to an LLM
+and prints its answer. It applies the same `--party`, `--only`, date, minimum-message and
+deleted-message filters as other Mail commands. Without `--party`, it includes all selected threads.
+
+```sh
+export OPENAI_API_KEY="..."
+mail-utils analyse --party alice@example.com --from 2025-01-01 "What deadlines did we agree on?"
+mail-utils analyse --mail-directory /Volumes/Backup/Library/Mail/V10 --model gpt-4.1 "Summarize these threads."
+```
+
+The key is read from `OPENAI_API_KEY`. `AnalysisKit` pseudonymises thread subjects and participant
+labels and replaces matching labels, email addresses, phone numbers and URLs in email bodies before
+the provider call. Participant and subject aliases are restored locally in the answer; email, phone
+and URL placeholders remain redacted. Dates are retained. This reduces direct identifiers but
+cannot guarantee anonymity because message content can still identify people. Attachments are not
+included. If an `.emlx` body is unavailable, the Mail database snippet is used when present.
+
 ## Time zones
 
 
@@ -265,7 +291,8 @@ mail-utils topics --party alice@example.com --lang it --ignore cosa,grazie,salut
 ## Privacy and safety
 
 - **Read-only.** The `Envelope Index` database (plus its `-wal` / `-shm` files) is copied to a temporary folder and read from there. Mail's live database is never opened, locked or checkpointed. The copy is deleted afterwards.
-- **Local only.** No network access is used anywhere.
+- **Local by default.** Only `analyse` uses the network; it sends pseudonymised text to the selected
+  provider.
 - **Safe to open.** HTML exports contain no scripts or remote content, and the sender's own HTML is never rendered.
 - **Sensitive output.** Exports contain private correspondence (including other people's emails). Store and share them accordingly.
 
@@ -297,6 +324,7 @@ Mail/
 │       ├── ListCommand.swift         `list`
 │       ├── StatsCommand.swift        `stats`
 │       ├── TopicsCommand.swift       `topics`
+│       ├── AnalyseCommand.swift      `analyse` via `Shared/AnalysisKit`
 │       ├── ReportOptions.swift       options and layout shared by `stats` and `topics`
 │       ├── QuoteStripper.swift       removes quoted history and signatures
 │       ├── Models.swift              errors, logging, Mail location, message and thread model
