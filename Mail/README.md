@@ -128,6 +128,13 @@ SELECTION OPTIONS:
 | `--min-messages <n>` | Skip threads with fewer than *n* emails. |
 | `--include-deleted` | Include emails Mail has flagged as deleted. |
 
+### `analyse` options
+
+| Option | Meaning |
+|---|---|
+| `--provider` | LLM provider. Currently `openai`. |
+| `--model` | Model name. Default: `gpt-5`. |
+
 ### `export` options
 
 | Option | Meaning |

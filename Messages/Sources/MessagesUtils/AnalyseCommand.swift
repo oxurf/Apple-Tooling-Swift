@@ -16,8 +16,8 @@ struct AnalyseCommand: ParsableCommand {
     @Option(help: "LLM provider (currently: openai).")
     var provider = "openai"
 
-    @Option(help: "Provider model name (default: gpt-4.1-mini).")
-    var model = "gpt-4.1-mini"
+    @Option(help: "Provider model name (default: gpt-5).")
+    var model = "gpt-5"
 
     func run() throws {
         let (store, chats) = try selection.load()
