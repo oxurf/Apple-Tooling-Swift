@@ -4,7 +4,7 @@ import PDFKit
 import Vision
 
 struct PdfPageText {
-    /// Path of the PDF relative to the scanned folder.
+    /// `PdfFile.name` of the PDF.
     let document: String
     /// 1-based.
     let page: Int
@@ -22,7 +22,7 @@ struct PdfCorpus {
     var ocrPages: Int { pages.filter(\.viaOCR).count }
 }
 
-/// Reads the text of every PDF under a folder, using on-device OCR for pages without it.
+/// Reads the text of the PDFs, using on-device OCR for pages without it.
 enum PdfReader {
     /// A page whose text layer has fewer non-blank characters than this is also run through OCR
     /// (scans often carry a small stamp or page number as real text).
@@ -30,29 +30,29 @@ enum PdfReader {
     private static let renderScale: CGFloat = 300.0 / 72.0
     private static let maxPixels: CGFloat = 4000
 
-    static func load(folder: String, ocrLanguage: String? = nil) throws -> PdfCorpus {
-        let files = try PdfFolder.files(in: folder)
-        guard !files.isEmpty else { throw PdfError.message("no PDF files under \(folder)") }
+    static func load(paths: [String], ocrLanguage: String? = nil) throws -> PdfCorpus {
+        let files = try PdfFinder.files(in: paths)
+        guard !files.isEmpty else { throw PdfError.message("no PDF files to read") }
 
         var corpus = PdfCorpus()
         for (position, file) in files.enumerated() {
-            Log.info("[\(position + 1)/\(files.count)] \(file.relativePath)")
+            Log.info("[\(position + 1)/\(files.count)] \(file.name)")
             read(file, ocrLanguage: ocrLanguage, into: &corpus)
         }
         guard !corpus.pages.isEmpty else {
-            throw PdfError.message("no text found in the PDFs under \(folder)")
+            throw PdfError.message("no text found in the PDFs")
         }
         return corpus
     }
 
     private static func read(_ file: PdfFile, ocrLanguage: String?, into corpus: inout PdfCorpus) {
         guard let document = PDFDocument(url: file.url) else {
-            Log.info("warning: skipping \(file.relativePath): not a readable PDF")
+            Log.info("warning: skipping \(file.name): not a readable PDF")
             corpus.skippedDocuments += 1
             return
         }
         guard !document.isLocked else {
-            Log.info("warning: skipping \(file.relativePath): password-protected")
+            Log.info("warning: skipping \(file.name): password-protected")
             corpus.skippedDocuments += 1
             return
         }
@@ -72,7 +72,7 @@ enum PdfReader {
                     return recognised.count > layer.count ? (recognised, true) : (layer, false)
                 } catch {
                     Log.info(
-                        "warning: OCR failed for \(file.relativePath) page \(index + 1): \(error.localizedDescription)"
+                        "warning: OCR failed for \(file.name) page \(index + 1): \(error.localizedDescription)"
                     )
                     return (layer, false)
                 }
@@ -82,7 +82,7 @@ enum PdfReader {
             } else {
                 corpus.pages.append(
                     PdfPageText(
-                        document: file.relativePath, page: index + 1, text: result.text,
+                        document: file.name, page: index + 1, text: result.text,
                         viaOCR: result.viaOCR))
             }
         }

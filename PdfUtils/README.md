@@ -1,6 +1,6 @@
 # pdf-utils
 
-A small macOS command-line tool (Swift) that works on the PDFs in a folder:
+A small macOS command-line tool (Swift) that works on PDFs:
 
 1. **Extract the main topics**, with the documents that mention them (`topics`).
 2. **Ask an LLM questions** about their text (`analyse`, currently OpenAI).
@@ -28,13 +28,13 @@ swift test
 ## Command-line reference
 
 ```
-pdf-utils topics  FOLDER [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-pdf-utils analyse FOLDER [--provider openai] [--model MODEL] [-q|--question QUESTION]
-pdf-utils analyse FOLDER [--provider openai] [--model MODEL] QUESTION
+pdf-utils topics  --path PATH [--path PATH]... [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
+pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] -q|--question QUESTION
 ```
 
 | Option | Meaning |
 | --- | --- |
+| `--path` | A PDF or a folder. Required; repeat to read several. |
 | `-n`, `--limit` | `topics`: number of topics (default 15). |
 | `--lang` | `topics`: language of the documents (default: auto-detect). Also guides OCR. |
 | `--ignore` | `topics`: nouns to skip. |
@@ -43,8 +43,14 @@ pdf-utils analyse FOLDER [--provider openai] [--model MODEL] QUESTION
 
 ## Which files are read
 
-- Every `.pdf` under `FOLDER`, at any depth. Hidden files and folders are skipped, and
-  symlinked folders are not followed.
+- Each `--path` is a `.pdf` file or a folder, and a folder is searched at any depth. Hidden
+  files and folders inside it are skipped, and symlinked folders inside it are not followed.
+- A path that doesn't exist, or a file that isn't a PDF, stops the run before anything is read.
+- A file reached through two paths is read once. Separate copies of a file are each counted.
+- Reports name a file by its path inside the folder, preceded by the folder's name when there
+  are several paths. Names that would clash get more of their parent folders.
+- Each `--path` takes one value. With a wildcard such as `--path ~/x/*.pdf` the shell expands
+  it to several arguments and the command fails: pass the folder, or repeat `--path`.
 - Password-protected and unreadable PDFs are skipped with a warning.
 - A page with fewer than 50 characters of real text is also read with on-device OCR (Apple Vision),
   and the longer of the two results is used. OCR results are not cached, so large scans take a
@@ -57,7 +63,7 @@ to appear on at least 5 pages, and a page counts once per topic. Each topic list
 that mention it and an example with its page number.
 
 ```sh
-pdf-utils topics ~/Documents/contracts --ignore page,section
+pdf-utils topics --path ~/Documents/contracts --path ~/Documents/invoices --ignore page,section
 ```
 
 ## Analyse
@@ -66,12 +72,12 @@ pdf-utils topics ~/Documents/contracts --ignore page,section
 read -s "OPENAI_API_KEY?Paste OpenAI API key: "
 printf '\n'
 export OPENAI_API_KEY
-pdf-utils analyse ~/Documents/contracts -q 'When does each agreement end?'
+pdf-utils analyse --path ~/Documents/contracts -q 'When does each agreement end?'
 unset OPENAI_API_KEY
 ```
 
 One entry per page is sent, with its page number. `Shared/AnalysisKit` replaces file paths, email
-addresses, phone numbers and URLs with placeholders, and splits large folders into several
+addresses, phone numbers and URLs with placeholders, and splits large selections into several
 requests. Page numbers may be lost in that case, as each part is summarised first.
 
 ## Privacy and limitations
@@ -81,6 +87,6 @@ requests. Page numbers may be lost in that case, as each part is summarised firs
 - Dates, year ranges and common amount formats are sent as they are. Other long numbers, such as
   invoice numbers, can still be replaced with `<PHONE>`.
 - Running headers and footers repeat on every page and can show up as topics; use `--ignore`.
-- One language is used for the whole folder.
+- One language is used for all the PDFs.
 - A page with 50 or more characters of real text is not OCRed, so text inside its images is missed.
 - Words hyphenated across lines are rejoined, which also joins some real compounds.

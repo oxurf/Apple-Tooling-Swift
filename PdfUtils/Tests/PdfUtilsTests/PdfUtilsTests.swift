@@ -44,28 +44,60 @@ private func page(_ document: String, _ number: Int, _ text: String, noun: Strin
     return page
 }
 
-// MARK: - Folder scanning
+// MARK: - Finding files
 
-final class PdfFolderTests: XCTestCase {
-    func testFindsPDFsAtAnyDepthAndSkipsHiddenOnes() throws {
-        let root = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        for path in ["b.PDF", "sub/deeper/a.pdf", "notes.txt", ".hidden.pdf", ".cache/c.pdf"] {
-            try write("x", to: root.appendingPathComponent(path))
-        }
+final class PdfFinderTests: XCTestCase {
+    private var root: URL!
 
-        let files = try PdfFolder.files(in: root.path)
-        XCTAssertEqual(files.map(\.relativePath), ["b.PDF", "sub/deeper/a.pdf"])
+    override func setUpWithError() throws {
+        root = try makeTemporaryDirectory()
     }
 
-    func testRejectsAFileOrAMissingFolder() throws {
-        let root = try makeTemporaryDirectory()
-        defer { try? FileManager.default.removeItem(at: root) }
-        let file = root.appendingPathComponent("a.pdf")
-        try write("x", to: file)
+    override func tearDownWithError() throws {
+        try FileManager.default.removeItem(at: root)
+    }
 
-        XCTAssertThrowsError(try PdfFolder.files(in: file.path))
-        XCTAssertThrowsError(try PdfFolder.files(in: root.path + "/nope"))
+    private func create(_ paths: String...) throws {
+        for path in paths { try write("x", to: root.appendingPathComponent(path)) }
+    }
+
+    private func names(_ paths: String...) throws -> [String] {
+        try PdfFinder.files(in: paths.map { root.appendingPathComponent($0).path }).map(\.name)
+    }
+
+    func testFindsPDFsAtAnyDepthAndSkipsHiddenOnes() throws {
+        try create("b.PDF", "sub/deeper/a.pdf", "notes.txt", ".hidden.pdf", ".cache/c.pdf")
+
+        XCTAssertEqual(try names(""), ["b.PDF", "sub/deeper/a.pdf"])
+    }
+
+    func testSeveralPathsPrefixTheFolderName() throws {
+        try create("contracts/a.pdf", "invoices/2026/b.pdf", "lease.pdf")
+
+        XCTAssertEqual(
+            try names("contracts", "invoices", "lease.pdf"),
+            ["contracts/a.pdf", "invoices/2026/b.pdf", "lease.pdf"])
+    }
+
+    func testClashingNamesGetMoreParentFolders() throws {
+        try create("x/docs/a.pdf", "y/docs/a.pdf")
+
+        XCTAssertEqual(try names("x/docs", "y/docs"), ["x/docs/a.pdf", "y/docs/a.pdf"])
+    }
+
+    func testAFileReachedTwiceIsListedOnce() throws {
+        try create("sub/a.pdf")
+
+        let found = try names("", "sub", "sub/a.pdf")
+        XCTAssertEqual(found.count, 1)
+        XCTAssertTrue(found[0].hasSuffix("sub/a.pdf"))
+    }
+
+    func testOneBadPathFailsTheRun() throws {
+        try create("a.pdf", "notes.txt")
+
+        XCTAssertThrowsError(try names("a.pdf", "nope"))
+        XCTAssertThrowsError(try names("a.pdf", "notes.txt"))
     }
 }
 
@@ -109,10 +141,21 @@ final class TopicReportTests: XCTestCase {
 // MARK: - Commands
 
 final class AnalyseCommandTests: XCTestCase {
-    func testNeedsExactlyOneQuestion() {
-        XCTAssertThrowsError(try AnalyseCommand.parse(["folder"]))
-        XCTAssertThrowsError(try AnalyseCommand.parse(["folder", "why?", "-q", "why?"]))
-        XCTAssertNoThrow(try AnalyseCommand.parse(["folder", "-q", "why?"]))
+    func testNeedsAPathAndAQuestion() {
+        XCTAssertThrowsError(try AnalyseCommand.parse(["-q", "why?"]))
+        XCTAssertThrowsError(try AnalyseCommand.parse(["--path", "a"]))
+        XCTAssertNoThrow(try AnalyseCommand.parse(["--path", "a", "-q", "why?"]))
+    }
+
+    func testPathRepeats() throws {
+        let command = try TopicsCommand.parse(["--path", "a", "--path", "b"])
+        XCTAssertEqual(command.input.paths, ["a", "b"])
+    }
+
+    /// What an unquoted wildcard after --path turns into must not be taken as anything else.
+    func testRejectsStrayArguments() {
+        XCTAssertThrowsError(try AnalyseCommand.parse(["--path", "a.pdf", "b.pdf", "-q", "why?"]))
+        XCTAssertThrowsError(try TopicsCommand.parse(["--path", "a.pdf", "b.pdf"]))
     }
 
     func testAnonymisingKeepsPageNumbersAndWordsMatchingAFileName() throws {
@@ -141,7 +184,7 @@ final class PdfReaderTests: XCTestCase {
         }
         try write("not a pdf", to: root.appendingPathComponent("broken.pdf"))
 
-        let corpus = try PdfReader.load(folder: root.path)
+        let corpus = try PdfReader.load(paths: [root.path])
         XCTAssertEqual(corpus.documents, 1)
         XCTAssertEqual(corpus.skippedDocuments, 1)
         XCTAssertEqual(corpus.pages.map(\.page), [1])
@@ -165,7 +208,7 @@ final class PdfReaderTests: XCTestCase {
             $0.draw(image, in: CGRect(x: 0, y: 0, width: 800, height: 200))
         }
 
-        let corpus = try PdfReader.load(folder: root.path)
+        let corpus = try PdfReader.load(paths: [root.path])
         XCTAssertEqual(corpus.ocrPages, 1)
         XCTAssertTrue(corpus.pages[0].text.lowercased().contains("invoice"))
     }

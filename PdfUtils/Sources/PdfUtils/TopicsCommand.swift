@@ -7,15 +7,14 @@ private let languageSampleBytes = 100_000
 struct TopicsCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "topics",
-        abstract: "List the most-discussed topics in the PDFs of a folder.",
+        abstract: "List the most-discussed topics in PDFs.",
         discussion: """
             Topics are the nouns found on the most pages, across all the PDFs, extracted \
             on-device with Apple's NaturalLanguage framework. Scanned pages are read with \
             on-device OCR.
             """)
 
-    @Argument(help: "Folder holding the PDFs, searched at any depth.")
-    var folder: String
+    @OptionGroup var input: PathOptions
 
     @Option(name: [.customShort("n"), .long], help: "Number of topics to list.")
     var limit = 15
@@ -33,7 +32,7 @@ struct TopicsCommand: ParsableCommand {
     }
 
     func run() throws {
-        let corpus = try PdfReader.load(folder: folder, ocrLanguage: lang)
+        let corpus = try PdfReader.load(paths: input.paths, ocrLanguage: lang)
         var pages = corpus.pages.compactMap { page -> TopicPage? in
             let text = TextCleaner.paragraph(page.text)
             return text.isEmpty ? nil : TopicPage(document: page.document, page: page.page, text: text)
@@ -46,7 +45,7 @@ struct TopicsCommand: ParsableCommand {
         let languageName = Locale(identifier: "en")
             .localizedString(forLanguageCode: language.rawValue) ?? language.rawValue
         var lines = [
-            "Folder:    \(folder)",
+            "Paths:     \(input.paths.joined(separator: ", "))",
             "Topics:    NaturalLanguage noun extraction, on-device | language: \(languageName) (\(languageSource))",
             "Documents: \(corpus.documents) read, \(corpus.skippedDocuments) skipped",
             "Pages:     \(pages.count) analysed (\(corpus.ocrPages) via OCR), \(corpus.emptyPages) without text",
