@@ -42,6 +42,7 @@ extension LoadedMail {
     /// Header lines describing the selection.
     var selectionDescription: [String] {
         var lines: [String] = []
+        if !mailboxes.isEmpty { lines.append("Mailbox:   \(mailboxes.joined(separator: ", "))") }
         if !parties.isEmpty { lines.append("Party:     \(parties.joined(separator: ", "))") }
         if let rangeDescription { lines.append("Selection: \(rangeDescription)") }
         return lines

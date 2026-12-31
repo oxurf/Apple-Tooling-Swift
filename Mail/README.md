@@ -80,6 +80,13 @@ mail-utils topics --party alice@example.com --limit 20
 # Ask a question about selected threads
 mail-utils analyse --party alice@example.com "What deadlines did we agree on?"
 
+# Run each command against the Case mailbox, with optional address and date filters
+mail-utils export --mailbox Case --party alice@example.com --from 2025-01-01
+mail-utils list --mailbox Case --to 2025-12-31
+mail-utils stats --mailbox Case --party alice@example.com
+mail-utils topics --mailbox Case --from 2025-01-01 --to 2025-12-31
+mail-utils analyse --mailbox Case --party alice@example.com "What deadlines did we agree on?"
+
 # Which threads exist?
 mail-utils list
 mail-utils list --party alice@example.com --sort last
@@ -106,24 +113,28 @@ mail-utils export --mail-directory /Volumes/Backup/Library/Mail/V10
 mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|both] [-v|--verbose]
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
-mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] --party ADDRESS [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
+mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
 mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] QUESTION
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
 
 SELECTION OPTIONS:
-  [-m|--mail-directory PATH] [--from DATE] [--to DATE] [--party ADDRESS]...
+  [-m|--mail-directory PATH] [--mailbox NAME_OR_PATH]... [--from DATE] [--to DATE] [--party ADDRESS]...
   [--only] [--min-messages N] [--include-deleted]
 ```
 
 ### Selection options (all subcommands)
 
+The selected `--mail-directory` is a complete Mail data store (`V*` folder). Commands include
+messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, `--from` or `--to`.
+
 | Option | Meaning |
 |---|---|
 | `-m, --mail-directory <path>` | A `V*` folder (e.g. `~/Library/Mail/V10`) or its parent. Default: newest `~/Library/Mail/V*`. |
+| `--mailbox <name-or-path>` | Only messages filed in a mailbox. Repeat for a union of mailboxes. Accepts a mailbox name such as `Case`, a nested path such as `INBOX/Case`, or a full Mail mailbox URL to disambiguate matching names. |
 | `--from <date>` / `--to <date>` | Date window on email timestamps. `YYYY-MM-DD` (local time; `--to` includes the whole day) or ISO 8601 date-time. A thread keeps only its emails inside the window, and its counts and timestamps describe that window. |
-| `--party <address>` | Only threads in which this address took part, as sender, To, Cc or Bcc of any email. The whole thread is kept, including emails between other people. Repeat the option to require all of the addresses. |
+| `--party <address>` | Only threads in which this address took part, as sender, To, Cc or Bcc of an email in the selected mailbox(es) and date window. The whole matching thread is kept, including emails between other people that also match the other filters. Repeat the option to require all of the addresses. |
 | `--only` | Needs `--party`. Within each thread, keeps only the emails that feature the party address in From, To, Cc or Bcc; emails of the same thread between other people are left out. With several `--party` options an email must feature all of them. Emails, timestamps, participants and per-participant counts then describe just the emails kept. |
 | `--min-messages <n>` | Skip threads with fewer than *n* emails. |
 | `--include-deleted` | Include emails Mail has flagged as deleted. |
@@ -238,6 +249,7 @@ Each thread file starts with a summary, then the emails in chronological order:
 ```sh
 mail-utils list
 mail-utils list --party alice@example.com --sort last
+mail-utils list --mailbox Case --from 2025-01-01 --party alice@example.com
 ```
 
 Choose the output with `--format table|tsv|json` and the order with `--sort first|last|count|subject` (see [`list` options](#list-options)). The number of threads is printed to stderr when the list is done.
@@ -257,10 +269,15 @@ mail-utils stats --party alice@example.com --only --my-address me@example.com --
 
 ## Topic mode (`topics`)
 
-Lists the nouns found in the most emails, with dates, peak month, who mentions them and an example. It needs `--party` and runs entirely on-device with Apple's NaturalLanguage framework.
+Lists the nouns found in the most emails, with dates, peak month, who mentions them and an example.
+It runs on-device with Apple's NaturalLanguage framework. Without `--party`, it analyzes every
+selected thread in the Mail data store; `--from`, `--to`, `--min-messages` and `--include-deleted`
+still apply.
 
 ```sh
 mail-utils topics --party alice@example.com --lang it --ignore cosa,grazie,saluti
+mail-utils topics --mailbox Case --from 2025-01-01 --to 2025-12-31 --lang en
+mail-utils topics --from 2025-01-01 --to 2025-12-31 --lang en
 ```
 
 - Only the newly written text of each email is analysed, plus each thread's subject once.
@@ -272,7 +289,7 @@ mail-utils topics --party alice@example.com --lang it --ignore cosa,grazie,salut
 ## LLM analysis (`analyse`)
 
 `analyse` sends text from selected emails, in chronological order within their threads, to an LLM
-and prints its answer. It applies the same `--party`, `--only`, date, minimum-message and
+and prints its answer. It applies the same `--mailbox`, `--party`, `--only`, date, minimum-message and
 deleted-message filters as other Mail commands. Without `--party`, it includes all selected threads.
 
 ```zsh
@@ -290,7 +307,10 @@ subjects and participant labels and replaces matching labels, email addresses, p
 the provider call. Participant and subject aliases are restored locally in the answer; email, phone
 and URL placeholders remain redacted. Dates are retained. This reduces direct identifiers but
 cannot guarantee anonymity because message content can still identify people. Attachments are not
-included. If an `.emlx` body is unavailable, the Mail database snippet is used when present.
+included. If an `.emlx` body is unavailable, the Mail database snippet is used when present. Large
+selections are split into bounded requests, summarized, then used for a final answer; this can make
+several API calls and increase runtime and usage. Narrow the selection with `--mailbox`, `--party`,
+`--from` or `--to` to reduce the amount sent.
 
 ## Time zones
 

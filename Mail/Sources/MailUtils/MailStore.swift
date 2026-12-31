@@ -11,6 +11,16 @@ enum MailStore {
     /// Sent date, falling back to received/display date. Assumes Unix-epoch seconds.
     private static let timestamp = "COALESCE(NULLIF(m.date_sent, 0), m.date_received, m.display_date, 0)"
 
+    static func loadMailboxURLs(from database: SQLiteConnection) throws -> [String] {
+        var urls: [String] = []
+        try database.forEachRow(
+            "SELECT url FROM mailboxes WHERE url IS NOT NULL AND url <> '' ORDER BY url", [])
+        { row in
+            if let url = row.string(0) { urls.append(url) }
+        }
+        return urls
+    }
+
     /// Returns messages sorted chronologically, de-duplicated on `global_message_id`
     /// (the same message filed in several mailboxes becomes one `Message` with several copies).
     static func loadMessages(from database: SQLiteConnection, query: MailQuery) throws -> [Message] {

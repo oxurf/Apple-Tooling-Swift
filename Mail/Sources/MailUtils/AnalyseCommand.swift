@@ -67,7 +67,7 @@ struct AnalyseCommand: ParsableCommand {
             entries: entries)
         let llm = try AnalysisProviderRegistry.make(provider: provider, model: model)
         let anonymized = ConversationAnonymizer.anonymize(context)
-        let answer = try llm.answer(question: question, about: anonymized.context)
+        let answer = try ConversationAnalyzer(provider: llm).answer(question: question, about: anonymized.context)
         print(anonymized.restore(answer))
         Log.info("Analysed \(entries.count) email message(s) across \(loaded.threads.count) thread(s) with \(provider) / \(model).")
         if missingBodies > 0 {

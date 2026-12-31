@@ -154,8 +154,9 @@ email, phone and URL placeholders remain placeholders in the answer. Attachments
 not included. This reduces direct identifiers, but it is not a guarantee of anonymity: message
 content may still identify people through context or details the basic recognizers do not catch.
 The resulting text leaves the machine and is handled under the provider's data policies. Large
-selections may exceed a provider's context limit; this first version sends the full selected text
-and reports the provider error if the request is too large.
+selections are split into bounded requests; the command summarizes the chunks and asks a final
+question over those summaries. This can make several API calls and increase runtime and usage. Narrow
+the selection with `--from`, `--to` or `--party` to reduce the amount sent.
 
 The command uses a provider-neutral `ConversationContext` and
 `ConversationAnalysisProvider` interface. `AnalysisProviderRegistry` currently creates the OpenAI

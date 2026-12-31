@@ -328,8 +328,11 @@ unset OPENAI_API_KEY
 
 The silent prompt keeps the key out of shell history and does not echo it while you type. The key is
 read from `OPENAI_API_KEY` and is not stored or passed as a CLI argument. Unset the variable when
-finished. Before sending, `AnalysisKit` pseudonymises conversation and participant labels and replaces matching labels,
-emails, phone numbers and URLs in message text. The aliases in the answer are restored locally;
+finished. Before sending, `AnalysisKit` pseudonymises conversation and participant labels and
+replaces matching labels, emails, phone numbers and URLs in message text. Oversized selections are
+split into bounded requests, summarized, then used for a final answer; this can make several API
+calls and increase runtime and usage. Narrow the selection with `--from`, `--to` or `--party` to
+reduce the amount sent. The aliases in the answer are restored locally;
 email, phone and URL placeholders remain redacted. Dates remain available. This reduces direct
 identifiers but cannot guarantee anonymity, because content and context can still identify people.
 Attachments without text are not included.

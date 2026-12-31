@@ -11,6 +11,13 @@ struct SelectionOptions: ParsableArguments {
     var mailDirectory: String?
 
     @Option(
+        name: .customLong("mailbox"),
+        help:
+            "Only messages filed in this Mail mailbox. Repeat to include several mailboxes. Match a mailbox name, path or full Mail mailbox URL."
+    )
+    var mailboxes: [String] = []
+
+    @Option(
         help:
             "Only emails on or after this date. YYYY-MM-DD (local time) or an ISO 8601 date-time. Threads keep only their emails inside the window."
     )
@@ -59,6 +66,8 @@ struct LoadedMail {
     let threads: [MailThread]
     /// The --party addresses, lowercased, de-duplicated and sorted.
     let parties: [String]
+    /// Mailbox paths selected by --mailbox, in resolved URL order.
+    let mailboxes: [String]
     let rangeDescription: String?
 }
 
@@ -101,9 +110,21 @@ extension SelectionOptions {
         defer { snapshot.remove() }
 
         let database = try SQLiteConnection(path: snapshot.databaseURL.path, readOnly: false)
+        let availableMailboxes = try MailStore.loadMailboxURLs(from: database)
+        let selectedMailboxURLs = try MailboxSelection.resolve(mailboxes, available: availableMailboxes)
         let query = MailQuery(from: lower, to: upper, includeDeleted: includeDeleted)
         var messages = try MailStore.loadMessages(from: database, query: query)
         Log.info("Loaded \(messages.count) messages in range")
+
+        if !selectedMailboxURLs.isEmpty {
+            let selected = Set(selectedMailboxURLs)
+            messages = messages.compactMap { message in
+                var copy = message
+                copy.copies = message.copies.filter { selected.contains($0.mailboxURL) }
+                return copy.copies.isEmpty ? nil : copy
+            }
+            Log.info("Kept \(messages.count) messages in selected mailbox(es)")
+        }
 
         let partySet = Set(
             parties
@@ -126,6 +147,7 @@ extension SelectionOptions {
             messages: messages,
             threads: threads,
             parties: partySet.sorted(),
+            mailboxes: selectedMailboxURLs.map(MailboxSelection.displayName(for:)),
             rangeDescription: rangeParts.isEmpty ? nil : rangeParts.joined(separator: " ")
         )
     }

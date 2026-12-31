@@ -46,7 +46,7 @@ struct AnalyseCommand: ParsableCommand {
             entries: entries)
         let provider = try AnalysisProviderRegistry.make(provider: provider, model: model)
         let anonymized = ConversationAnonymizer.anonymize(context)
-        let answer = try provider.answer(question: question, about: anonymized.context)
+        let answer = try ConversationAnalyzer(provider: provider).answer(question: question, about: anonymized.context)
         print(anonymized.restore(answer))
         Log.info("Analysed \(entries.count) text messages across \(chats.count) conversation(s) with \(self.provider) / \(model).")
     }

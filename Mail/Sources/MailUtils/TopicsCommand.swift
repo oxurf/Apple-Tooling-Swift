@@ -19,12 +19,12 @@ private struct TopicMessage {
 struct TopicsCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "topics",
-        abstract: "List the most-discussed topics in the threads of a --party address.",
+        abstract: "List the most-discussed topics in selected Mail threads.",
         discussion: """
             Topics are the nouns found in the most emails, extracted on-device with Apple's \
             NaturalLanguage framework. Only the newly written text of each email is analysed \
             (quoted history and signatures are stripped), plus each thread's subject once. \
-            Needs --party, and reads the .emlx files.
+            With no --party, all selected threads are included. Reads the .emlx files.
             """
     )
 
@@ -41,9 +41,6 @@ struct TopicsCommand: ParsableCommand {
     var ignore: [String] = []
 
     mutating func validate() throws {
-        if selection.parties.isEmpty {
-            throw ValidationError("topics needs --party ADDRESS.")
-        }
         if limit < 1 {
             throw ValidationError("--limit must be at least 1.")
         }

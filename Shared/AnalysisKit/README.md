@@ -31,7 +31,10 @@ let answer = try provider.answer(question: question, about: anonymized.context)
 print(anonymized.restore(answer))
 ```
 
-The OpenAI adapter reads `OPENAI_API_KEY` from the environment. In zsh, use a silent prompt so the
+The OpenAI adapter reads `OPENAI_API_KEY` from the environment. `ConversationAnalyzer` sends small
+conversations in one request; it splits larger ones into bounded requests, summarizes each chunk
+against the user's question, and asks for a final answer from those summaries. This avoids model
+input limits at the cost of additional API calls for large selections. In zsh, use a silent prompt so the
 key does not echo or enter shell history:
 
 ```zsh
