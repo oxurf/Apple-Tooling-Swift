@@ -159,7 +159,7 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 
 | Option | Meaning |
 |---|---|
-| `--format table\|tsv\|json` | Default `table`. `tsv` columns: emails, participants, first, last, conversation id, subject. `json` also lists every participant with display name and emails sent. |
+| `--format table\|tsv\|json` | Default `table`. Table and TSV include the participant email addresses after the subject. TSV fields are emails, participant count, first, last, conversation id, subject and participant email addresses. `json` lists every participant with address, display name and emails sent. |
 | `--sort first\|last\|count\|subject` | `first` (default): oldest first email first. `last`: most recent latest email first. `count`: most emails first. `subject`: alphabetical. |
 
 Notes:
@@ -267,7 +267,7 @@ Each thread file starts with a summary, then the emails in chronological order:
 
 ## List mode
 
-`list` shows which threads exist, with email counts, participants and date ranges, without writing anything. It accepts the same selection options as `export`:
+`list` shows which threads exist, with email counts, participant counts, date ranges, subjects and participant email addresses, without writing anything. It accepts the same selection options as `export`:
 
 ```sh
 mail-utils list

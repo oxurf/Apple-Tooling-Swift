@@ -79,6 +79,7 @@ struct ListCommand: ParsableCommand {
                     row.last,
                     row.conversationId.map { String($0) } ?? "",
                     Self.singleLine(row.subject),
+                    row.participants.map(\.address).joined(separator: ", "),
                 ]
                 print(fields.joined(separator: "\t"))
             }
@@ -93,7 +94,7 @@ struct ListCommand: ParsableCommand {
     }
 
     private func printTable(_ rows: [ListRow]) {
-        let header = ["EMAILS", "PEOPLE", "FIRST", "LAST", "SUBJECT"]
+        let header = ["EMAILS", "PEOPLE", "FIRST", "LAST", "SUBJECT", "PARTY EMAILS"]
         let body: [[String]] = rows.map { row in
             [
                 String(row.emails),
@@ -101,6 +102,7 @@ struct ListCommand: ParsableCommand {
                 String(row.first.prefix(10)),
                 String(row.last.prefix(10)),
                 String(Self.singleLine(row.subject).prefix(80)),
+                row.participants.map(\.address).joined(separator: ", "),
             ]
         }
 
