@@ -89,7 +89,7 @@ messages-utils list --sort count                 # which chats exist?
 messages-utils --party "+39 333 123 4567" --from 2026-01-01 # export one chat, this year
 messages-utils stats --party "+39 333 123 4567"             # messages per sender per day, week and month
 messages-utils topics --party "+39 333 123 4567" -n 20      # the 20 most-discussed topics
-messages-utils analyse --party "+39 333 123 4567" "What plans did we make?"
+messages-utils analyse --party "+39 333 123 4567" --question 'What plans did we make?'
 ```
 
 ## Command-line reference
@@ -99,7 +99,8 @@ messages-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first]
 messages-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 messages-utils stats   [SELECTION]
 messages-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
-messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] QUESTION
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [-q|--question QUESTION]
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] QUESTION  # legacy form
 
 SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -114,6 +115,7 @@ SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--u
 | `-o`, `--output DIR` | `export`: output directory (default `./messages_export`). |
 | `--oldest-first` | `export`: oldest to newest. The default is newest first. |
 | `--format`, `--sort` | `list`: output format, and order (`last` by default). |
+| `-q`, `--question <text>` | `analyse`: question to ask about selected conversations. Required unless supplied as the legacy positional question. Do not use both forms. |
 | `-n`, `--limit N` | `topics`: number of topics (default 15). |
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
 | `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5.4-mini`). |
@@ -316,13 +318,15 @@ Top 15 topics: nouns found in the most messages (a message counts once per topic
 `analyse` sends selected non-empty text messages, in chronological order, to an LLM and prints its
 answer. The normal selection options apply: use `--party` for one conversation, `--from` and `--to`
 for a date window, or omit `--party` to include every conversation.
+Pass exactly one question with `-q` / `--question` (recommended) or as a positional argument for
+compatibility with existing commands.
 
 ```zsh
 read -s "OPENAI_API_KEY?Paste OpenAI API key: "
 printf '\n'
 export OPENAI_API_KEY
-messages-utils analyse --party "+39 333 123 4567" --from 2026-01-01 "What decisions did we make?"
-messages-utils analyse --db ~/chat.db --model gpt-4.1 "Summarize the main disagreements."
+messages-utils analyse --party "+39 333 123 4567" --from 2026-01-01 --question 'What decisions did we make?'
+messages-utils analyse --db ~/chat.db --model gpt-4.1 --question 'Summarize the main disagreements.'
 unset OPENAI_API_KEY
 ```
 

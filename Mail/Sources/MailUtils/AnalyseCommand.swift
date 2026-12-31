@@ -11,8 +11,11 @@ struct AnalyseCommand: ParsableCommand {
     @OptionGroup var selection: SelectionOptions
     @OptionGroup var report: ReportOptions
 
-    @Argument(help: "Question to ask about the selected Mail conversations.")
-    var question: String
+    @Argument(help: "Legacy positional form of the question. Prefer --question.")
+    var positionalQuestion: String?
+
+    @Option(name: [.customShort("q"), .customLong("question")], help: "Question to ask about the selected Mail conversations.")
+    var questionOption: String?
 
     @Option(help: "LLM provider (currently: openai).")
     var provider = "openai"
@@ -20,7 +23,17 @@ struct AnalyseCommand: ParsableCommand {
     @Option(help: "Provider model name (default: gpt-5.4-mini).")
     var model = "gpt-5.4-mini"
 
+    mutating func validate() throws {
+        guard questionOption != nil || positionalQuestion != nil else {
+            throw ValidationError("Provide a question with --question (or as a positional argument).")
+        }
+        guard questionOption == nil || positionalQuestion == nil else {
+            throw ValidationError("Provide the question with --question or as a positional argument, not both.")
+        }
+    }
+
     func run() throws {
+        let question = questionOption ?? positionalQuestion ?? ""
         let loaded = try selection.load()
         let messages = loaded.selectedMessages
         guard !messages.isEmpty else { throw ExportError.io("No emails match the selection.") }

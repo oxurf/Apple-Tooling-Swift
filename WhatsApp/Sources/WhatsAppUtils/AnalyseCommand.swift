@@ -10,8 +10,11 @@ struct AnalyseCommand: ParsableCommand {
 
     @OptionGroup var selection: SelectionOptions
 
-    @Argument(help: "Question to ask about the selected conversation.")
-    var question: String
+    @Argument(help: "Legacy positional form of the question. Prefer --question.")
+    var positionalQuestion: String?
+
+    @Option(name: [.customShort("q"), .customLong("question")], help: "Question to ask about the selected conversation.")
+    var questionOption: String?
 
     @Option(help: "LLM provider (currently: openai).")
     var provider = "openai"
@@ -19,7 +22,17 @@ struct AnalyseCommand: ParsableCommand {
     @Option(help: "Provider model name (default: gpt-5.4-mini).")
     var model = "gpt-5.4-mini"
 
+    mutating func validate() throws {
+        guard questionOption != nil || positionalQuestion != nil else {
+            throw ValidationError("Provide a question with --question (or as a positional argument).")
+        }
+        guard questionOption == nil || positionalQuestion == nil else {
+            throw ValidationError("Provide the question with --question or as a positional argument, not both.")
+        }
+    }
+
     func run() throws {
+        let question = questionOption ?? positionalQuestion ?? ""
         let (store, chats) = try selection.load()
         var entries: [ConversationEntry] = []
         var selectedMessageCount = 0

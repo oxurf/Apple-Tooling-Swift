@@ -79,14 +79,14 @@ mail-utils stats --party alice@example.com --my-address me@example.com
 mail-utils topics --party alice@example.com --limit 20
 
 # Ask a question about selected threads
-mail-utils analyse --party alice@example.com "What deadlines did we agree on?"
+mail-utils analyse --party alice@example.com --question 'What deadlines did we agree on?'
 
 # Run each command against the Case mailbox, with optional address and date filters
 mail-utils export --mailbox Case --party alice@example.com --from 2025-01-01
 mail-utils list --mailbox Case --to 2025-12-31
 mail-utils stats --mailbox Case --party alice@example.com
 mail-utils topics --mailbox Case --from 2025-01-01 --to 2025-12-31
-mail-utils analyse --mailbox Case --party alice@example.com "What deadlines did we agree on?"
+mail-utils analyse --mailbox Case --party alice@example.com --question 'What deadlines did we agree on?'
 
 # Which threads exist?
 mail-utils list
@@ -115,7 +115,8 @@ mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
 mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] QUESTION
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [-q|--question QUESTION]
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] QUESTION  # legacy form
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
@@ -144,6 +145,7 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 
 | Option | Meaning |
 |---|---|
+| `-q, --question <text>` | Question to ask about the selected threads. Required unless supplied as the legacy positional question. Do not use both forms. |
 | `--provider` | LLM provider. Currently `openai`. |
 | `--model` | Model name. Default: `gpt-5.4-mini`. |
 
@@ -182,7 +184,7 @@ mail-utils export --mailbox Case --party alice@example.com --from 2025-01-01 --t
 mail-utils stats --mailbox Case --mailbox Projects
 
 # Analyse only the selected mailbox and address
-mail-utils analyse --mailbox Case --party alice@example.com "What deadlines did we agree on?"
+mail-utils analyse --mailbox Case --party alice@example.com --question 'What deadlines did we agree on?'
 ```
 
 Mailbox matching ignores case and accents. A name matches only when it identifies one mailbox. If a name is ambiguous, the command lists the matching paths and Mail URLs. Use a nested path such as `INBOX/Case` to be more specific, or pass the full Mail mailbox URL shown in the error. Repeating `--mailbox` combines the selected mailboxes. An email filed in more than one selected mailbox is still included once.
@@ -314,13 +316,15 @@ mail-utils topics --from 2025-01-01 --to 2025-12-31 --lang en
 `analyse` sends text from selected emails, in chronological order within their threads, to an LLM
 and prints its answer. It applies the same `--mailbox`, `--party`, `--only`, date, minimum-message and
 deleted-message filters as other Mail commands. Without `--party`, it includes all selected threads.
+Pass exactly one question with `-q` / `--question` (recommended) or as a positional argument for
+compatibility with existing commands.
 
 ```zsh
 read -s "OPENAI_API_KEY?Paste OpenAI API key: "
 printf '\n'
 export OPENAI_API_KEY
-mail-utils analyse --party alice@example.com --from 2025-01-01 "What deadlines did we agree on?"
-mail-utils analyse --mail-directory /Volumes/Backup/Library/Mail/V10 --model gpt-4.1 "Summarize these threads."
+mail-utils analyse --party alice@example.com --from 2025-01-01 --question 'What deadlines did we agree on?'
+mail-utils analyse --mail-directory /Volumes/Backup/Library/Mail/V10 --model gpt-4.1 --question 'Summarize these threads.'
 unset OPENAI_API_KEY
 ```
 

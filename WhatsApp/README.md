@@ -93,7 +93,7 @@ whatsapp-utils list --sort count                 # which chats exist?
 whatsapp-utils --party "Ana" --from 2026-01-01 # export one chat, this year
 whatsapp-utils stats --party "Ana"             # messages per sender per day, week and month
 whatsapp-utils topics --party "Ana" -n 20      # the 20 most-discussed topics
-whatsapp-utils analyse --party "Ana" "What plans did we make?" # set the key securely first; see below
+whatsapp-utils analyse --party "Ana" --question 'What plans did we make?' # set the key securely first; see below
 ```
 
 ## Command-line reference
@@ -103,7 +103,8 @@ whatsapp-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first] [--media 
 whatsapp-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 whatsapp-utils stats   [SELECTION]
 whatsapp-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
-whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] QUESTION
+whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [-q|--question QUESTION]
+whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] QUESTION  # legacy form
 
 SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -121,6 +122,7 @@ SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DAT
 | `--media images\|all` | `export`: copy media files (see [Media export](#media-export---media)). |
 | `--media-root DIR` | `export`: folder containing `Media/`. Needs `--media`. |
 | `--format`, `--sort` | `list`: output format, and order (`last` by default). |
+| `-q`, `--question <text>` | `analyse`: question to ask about selected chats. Required unless supplied as the legacy positional question. Do not use both forms. |
 | `-n`, `--limit N` | `topics`: number of topics (default 15). |
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
 | `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5.4-mini`). |
@@ -131,14 +133,16 @@ SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DAT
 
 `analyse` sends all selected non-empty text messages, in chronological order, to an LLM and prints
 its answer. The normal selection options apply: use `--party` for one chat, `--from` and `--to` for
-a date window, or omit `--party` to include all chats. For example:
+a date window, or omit `--party` to include all chats. Pass exactly one question with `-q` /
+`--question` (recommended) or as a positional argument for compatibility with existing commands.
+For example:
 
 ```zsh
 read -s "OPENAI_API_KEY?Paste OpenAI API key: "
 printf '\n'
 export OPENAI_API_KEY
-whatsapp-utils analyse --party "Ana" --from 2026-01-01 "What decisions did we make?"
-whatsapp-utils analyse --db ~/ChatStorage.sqlite --model gpt-4.1 "Summarize the main disagreements."
+whatsapp-utils analyse --party "Ana" --from 2026-01-01 --question 'What decisions did we make?'
+whatsapp-utils analyse --db ~/ChatStorage.sqlite --model gpt-4.1 --question 'Summarize the main disagreements.'
 unset OPENAI_API_KEY
 ```
 
