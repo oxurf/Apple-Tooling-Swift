@@ -1,0 +1,172 @@
+import AnalysisKit
+import CoreGraphics
+import CoreText
+import Foundation
+import XCTest
+
+@testable import PdfUtils
+
+// MARK: - Helpers
+
+private func makeTemporaryDirectory() throws -> URL {
+    let url = FileManager.default.temporaryDirectory
+        .appendingPathComponent("pdfutils-tests-\(UUID().uuidString)", isDirectory: true)
+    try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+    return url
+}
+
+private func write(_ text: String, to url: URL) throws {
+    try FileManager.default.createDirectory(
+        at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(text.utf8).write(to: url)
+}
+
+private func draw(_ text: String, size: CGFloat, at point: CGPoint, in context: CGContext) {
+    let font = CTFontCreateWithName("Helvetica" as CFString, size, nil)
+    let attributed = NSAttributedString(
+        string: text, attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+    context.textPosition = point
+    CTLineDraw(CTLineCreateWithAttributedString(attributed), context)
+}
+
+private func makePDF(at url: URL, width: CGFloat, height: CGFloat, _ body: (CGContext) -> Void) throws {
+    var box = CGRect(x: 0, y: 0, width: width, height: height)
+    let context = try XCTUnwrap(CGContext(url as CFURL, mediaBox: &box, nil))
+    context.beginPDFPage(nil)
+    body(context)
+    context.endPDFPage()
+    context.closePDF()
+}
+
+private func page(_ document: String, _ number: Int, _ text: String, noun: String) -> TopicPage {
+    var page = TopicPage(document: document, page: number, text: text)
+    if let range = text.range(of: noun) { page.nouns[noun] = range.lowerBound }
+    return page
+}
+
+// MARK: - Folder scanning
+
+final class PdfFolderTests: XCTestCase {
+    func testFindsPDFsAtAnyDepthAndSkipsHiddenOnes() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        for path in ["b.PDF", "sub/deeper/a.pdf", "notes.txt", ".hidden.pdf", ".cache/c.pdf"] {
+            try write("x", to: root.appendingPathComponent(path))
+        }
+
+        let files = try PdfFolder.files(in: root.path)
+        XCTAssertEqual(files.map(\.relativePath), ["b.PDF", "sub/deeper/a.pdf"])
+    }
+
+    func testRejectsAFileOrAMissingFolder() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let file = root.appendingPathComponent("a.pdf")
+        try write("x", to: file)
+
+        XCTAssertThrowsError(try PdfFolder.files(in: file.path))
+        XCTAssertThrowsError(try PdfFolder.files(in: root.path + "/nope"))
+    }
+}
+
+// MARK: - Text
+
+final class TextCleanerTests: XCTestCase {
+    func testRejoinsHyphenatedWordsOnly() {
+        XCTAssertEqual(TextCleaner.tidy("docu-\nment"), "document")
+        XCTAssertEqual(TextCleaner.tidy("Jean-\nPierre"), "Jean-\nPierre")
+        XCTAssertEqual(TextCleaner.tidy("2019-\n2020"), "2019-\n2020")
+    }
+
+    func testParagraphDropsLinksAndAddresses() {
+        XCTAssertEqual(
+            TextCleaner.paragraph("see\nhttps://x.org or www.y.org,  mail a@b.com now"),
+            "see or mail now")
+    }
+}
+
+// MARK: - Topic ranking
+
+final class TopicReportTests: XCTestCase {
+    func testCountsPagesAcrossDocuments() {
+        let pages = (1...4).map { page("a.pdf", $0, "the pump failed", noun: "pump") }
+            + [page("b.pdf", 1, "a new pump", noun: "pump")]
+        let report = TopicReport.lines(pages, limit: 15).joined(separator: "\n")
+
+        XCTAssertTrue(report.contains("1. pump  -  5 pages in 2 document(s)"))
+        XCTAssertTrue(report.contains("a.pdf 4 (80%), b.pdf 1 (20%)"))
+        XCTAssertTrue(report.contains("e.g. [a.pdf p. 1] \"the pump failed\""))
+    }
+
+    func testNeedsFivePages() {
+        let pages = (1...4).map { page("a.pdf", $0, "the pump failed", noun: "pump") }
+        XCTAssertEqual(
+            TopicReport.lines(pages, limit: 15),
+            ["No noun appears on at least 5 pages; nothing to report."])
+    }
+}
+
+// MARK: - Commands
+
+final class AnalyseCommandTests: XCTestCase {
+    func testNeedsExactlyOneQuestion() {
+        XCTAssertThrowsError(try AnalyseCommand.parse(["folder"]))
+        XCTAssertThrowsError(try AnalyseCommand.parse(["folder", "why?", "-q", "why?"]))
+        XCTAssertNoThrow(try AnalyseCommand.parse(["folder", "-q", "why?"]))
+    }
+
+    func testAnonymisingKeepsPageNumbersAndWordsMatchingAFileName() throws {
+        let context = AnalyseCommand.context(for: [
+            PdfPageText(document: "budget.pdf", page: 3, text: "The budget grew.", viaOCR: false)
+        ])
+        let entry = try XCTUnwrap(ConversationAnonymizer.anonymize(context).context.entries.first)
+
+        XCTAssertEqual(entry.timestamp, "page 3")
+        XCTAssertEqual(entry.text, "The budget grew.")
+        XCTAssertFalse(entry.conversation.contains("budget"))
+        XCTAssertFalse(entry.sender.contains("budget"))
+    }
+}
+
+// MARK: - Reading PDFs
+
+final class PdfReaderTests: XCTestCase {
+    func testReadsTheTextLayerAndSkipsABrokenFile() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        try makePDF(at: root.appendingPathComponent("a.pdf"), width: 612, height: 792) {
+            draw(
+                "The quarterly maintenance agreement covers every pump in the plant.",
+                size: 14, at: CGPoint(x: 40, y: 700), in: $0)
+        }
+        try write("not a pdf", to: root.appendingPathComponent("broken.pdf"))
+
+        let corpus = try PdfReader.load(folder: root.path)
+        XCTAssertEqual(corpus.documents, 1)
+        XCTAssertEqual(corpus.skippedDocuments, 1)
+        XCTAssertEqual(corpus.pages.map(\.page), [1])
+        XCTAssertFalse(corpus.pages[0].viaOCR)
+        XCTAssertTrue(corpus.pages[0].text.contains("maintenance agreement"))
+    }
+
+    func testReadsAnImageOnlyPageWithOCR() throws {
+        let root = try makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let bitmap = try XCTUnwrap(
+            CGContext(
+                data: nil, width: 1600, height: 400, bitsPerComponent: 8, bytesPerRow: 0,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        bitmap.setFillColor(CGColor(red: 1, green: 1, blue: 1, alpha: 1))
+        bitmap.fill(CGRect(x: 0, y: 0, width: 1600, height: 400))
+        draw("INVOICE NUMBER SEVEN", size: 100, at: CGPoint(x: 80, y: 160), in: bitmap)
+        let image = try XCTUnwrap(bitmap.makeImage())
+        try makePDF(at: root.appendingPathComponent("scan.pdf"), width: 800, height: 200) {
+            $0.draw(image, in: CGRect(x: 0, y: 0, width: 800, height: 200))
+        }
+
+        let corpus = try PdfReader.load(folder: root.path)
+        XCTAssertEqual(corpus.ocrPages, 1)
+        XCTAssertTrue(corpus.pages[0].text.lowercased().contains("invoice"))
+    }
+}

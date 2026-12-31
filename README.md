@@ -11,10 +11,11 @@ be built, installed, archived, and released independently.
 | `safari-tabs-backup` | [Safari](./Safari) | Incremental backup of Safari's tabs database. |
 | `voice-memos-utils` | [VoiceMemos](./VoiceMemos/README.md) | Finds Voice Memos by date and title; start-time statistics and histogram. |
 | `mail-utils` | [Mail](./Mail/README.md) | Lists and exports Mail conversations as Markdown or HTML; email statistics, topics and LLM analysis. |
+| `pdf-utils` | [PdfUtils](./PdfUtils/README.md) | Topics and LLM analysis for the PDFs in a folder, with OCR for scans. |
 
 `Shared/AnalysisKit` is the shared local Swift package for conversation context, provider selection,
-anonymisation and LLM adapters. `whatsapp-utils`, `messages-utils` and `mail-utils` use it for their
-`analyse` commands.
+anonymisation and LLM adapters. `whatsapp-utils`, `messages-utils`, `mail-utils` and `pdf-utils` use it for
+their `analyse` commands.
 
 ## Requirements
 
@@ -27,7 +28,7 @@ anonymisation and LLM adapters. `whatsapp-utils`, `messages-utils` and `mail-uti
 
 `install.sh` in the repository root builds every package in release mode and installs
 the executables into `~/.local/bin`: `whatsapp-utils`, `messages-utils`,
-`safari-tabs-backup`, `voice-memos-utils` and `mail-utils`.
+`safari-tabs-backup`, `voice-memos-utils`, `mail-utils` and `pdf-utils`.
 
 ```sh
 ./install.sh                  # build everything and copy the binaries to ~/.local/bin
@@ -206,6 +207,18 @@ mail-utils export --party alice@example.com --party bob@example.org
 ```
 
 More in its [README.md](./Mail/README.md).
+
+## PDF utils
+
+`pdf-utils` works on every PDF under a folder, reading scanned pages with on-device OCR.
+`topics` lists the most-discussed nouns and `analyse` asks an LLM a question about the text.
+
+```console
+pdf-utils topics ~/Documents/contracts
+pdf-utils analyse ~/Documents/contracts -q 'When does each agreement end?'
+```
+
+More in its [README.md](./PdfUtils/README.md).
 
 ## Development
 

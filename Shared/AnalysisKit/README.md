@@ -1,6 +1,7 @@
 # AnalysisKit
 
-Shared conversation analysis components for `whatsapp-utils`, `messages-utils` and `mail-utils`.
+Shared conversation analysis components for `whatsapp-utils`, `messages-utils`, `mail-utils`
+and `pdf-utils`.
 This package owns the provider-neutral conversation model, privacy processing, provider interface,
 provider selection and OpenAI adapter. Each CLI remains responsible for loading and selecting its
 own source data, then adapts those records into `ConversationContext`.

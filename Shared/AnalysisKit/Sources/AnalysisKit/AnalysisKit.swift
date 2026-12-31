@@ -82,7 +82,7 @@ public enum ConversationAnonymizer {
             }
             text = replacing(#"(?i)(?<![\p{L}\p{N}._%+-])[\p{L}\p{N}._%+-]+@[\p{L}\p{N}.-]+\.[A-Za-z]{2,}(?![\p{L}\p{N}.-])"#, in: text, with: "<EMAIL>")
             text = replacing(#"(?i)\b(?:https?://|www\.)[^\s<>]+"#, in: text, with: "<URL>")
-            text = replacing(#"(?<!\w)\+?\d(?:[\d(). -]{5,}\d)(?!\w)"#, in: text, with: "<PHONE>")
+            text = redactingPhoneNumbers(text)
             return ConversationEntry(
                 timestamp: entry.timestamp,
                 conversation: conversations[entry.conversation] ?? "Conversation",
@@ -97,6 +97,63 @@ public enum ConversationAnonymizer {
                 conversationName: "selected conversation",
                 entries: entries),
             restorations: restorations)
+    }
+
+    // MARK: - Phone numbers
+
+    private static let phonePattern = #"(?<!\w)\+?\d(?:[\d(). -]{5,}\d)(?!\w)"#
+    private static let internationalPhonePattern = #"(?<!\w)\+\d(?:[\d(). -]{5,}\d)(?!\w)"#
+
+    /// Dates, year ranges and amounts, which `phonePattern` would otherwise swallow.
+    private static let notPhoneExpressions: [NSRegularExpression] = {
+        let year = #"(?:19|20)\d\d"#
+        let month = #"(?:0?[1-9]|1[0-2])"#
+        let day = #"(?:0?[1-9]|[12]\d|3[01])"#
+        let currency = #"(?:[€\$£¥]|EUR|USD|GBP|CHF|JPY)"#
+        let gap = #"[ \u00A0]?"#
+        let number = #"(?:\d{1,3}(?:[ .]\d{3})+|\d+)(?:[.,]\d{1,2})?"#
+        let patterns = [
+            // 2026-03-31, 2026.03.31
+            #"(?<![\d.-])\#(year)([-.])\#(month)\1\#(day)(?!\d|[.-]\d)"#,
+            // 31-03-2026, 31.03.2026, 03-31-2026
+            #"(?<![\d.-])\#(day)([-.])\#(day)\1\#(year)(?!\d|[.-]\d)"#,
+            // 2024 - 2027, 2023 2024 2025
+            #"(?<![\d.+-])(?<!\d )\#(year)(?:(?: ?- ?| )\#(year))+(?!\d|[ .-]\d)"#,
+            // 1.250.000, 125.000 and 1.250,50, but not the phone number 600.111.222
+            #"(?<![\d.+-])(?:\d{1,2}(?:\.\d{3})+|\d{3}\.\d{3})(?:,\d{1,2})?(?!\d|\.\d)"#,
+            // 1250000.00
+            #"(?<![\d.+-])\d+\.\d{2}(?!\d|\.\d)"#,
+            // 1 250 000,00
+            #"(?<![\d.+-])(?<!\d )\d{1,3}(?: \d{3})+,\d{2}(?!\d)"#,
+            // EUR 1 250 000
+            #"(?<=\#(currency)\#(gap))\#(number)(?!\d)"#,
+            // 1 250 000 EUR
+            #"(?<![\d.+-])(?<!\d )\#(number)(?=\#(gap)\#(currency))"#,
+        ]
+        return patterns.compactMap { try? NSRegularExpression(pattern: $0) }
+    }()
+
+    private static func redactingPhoneNumbers(_ source: String) -> String {
+        // A leading "+" means a phone number, whatever the digits after it look like.
+        let text = replacing(internationalPhonePattern, in: source, with: "<PHONE>")
+        let whole = NSRange(text.startIndex..<text.endIndex, in: text)
+        let kept = notPhoneExpressions
+            .flatMap { $0.matches(in: text, range: whole) }
+            .compactMap { Range($0.range, in: text) }
+            .sorted { $0.lowerBound < $1.lowerBound }
+
+        // Look for other phone numbers only between the dates and amounts.
+        var result = ""
+        var cursor = text.startIndex
+        for range in kept where range.upperBound > cursor {
+            if range.lowerBound > cursor {
+                result += replacing(
+                    phonePattern, in: String(text[cursor..<range.lowerBound]), with: "<PHONE>")
+            }
+            result += text[max(cursor, range.lowerBound)..<range.upperBound]
+            cursor = range.upperBound
+        }
+        return result + replacing(phonePattern, in: String(text[cursor...]), with: "<PHONE>")
     }
 
     private static func shouldReplaceInText(_ label: String) -> Bool {
