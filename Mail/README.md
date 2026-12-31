@@ -20,6 +20,7 @@ the configured LLM provider. The tool never modifies your Mail data.
 - [Where the data lives](#where-the-data-lives)
 - [Quick start](#quick-start)
 - [Command-line reference](#command-line-reference)
+- [Selecting Mail mailboxes with `--mailbox`](#selecting-mail-mailboxes-with---mailbox)
 - [Selecting threads with `--party` and `--only`](#selecting-threads-with---party-and---only)
 - [Export mode](#export-mode)
 - [List mode](#list-mode)
@@ -59,7 +60,7 @@ cp .build/release/mail-utils ~/.local/bin/
 
 ## Where the data lives
 
-If you don't pass `--mail-directory`, the tool uses the newest `~/Library/Mail/V*` folder (for example `~/Library/Mail/V10`). Inside it:
+If you don't pass `--mail-directory`, the tool uses the newest `~/Library/Mail/V*` folder (for example `~/Library/Mail/V10`). This folder contains the local data for your Mail accounts and mailboxes. Inside it:
 
 - `MailData/Envelope Index` is the SQLite database with the metadata (people, dates, subjects, conversations).
 - The `.emlx` files next to it hold the message bodies.
@@ -132,7 +133,7 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | Option | Meaning |
 |---|---|
 | `-m, --mail-directory <path>` | A `V*` folder (e.g. `~/Library/Mail/V10`) or its parent. Default: newest `~/Library/Mail/V*`. |
-| `--mailbox <name-or-path>` | Only messages filed in a mailbox. Repeat for a union of mailboxes. Accepts a mailbox name such as `Case`, a nested path such as `INBOX/Case`, or a full Mail mailbox URL to disambiguate matching names. |
+| `--mailbox <name-or-path>` | Only messages filed in a mailbox. Repeat for a union of mailboxes. Accepts a mailbox name such as `Case`, a nested path such as `INBOX/Case`, or a full Mail mailbox URL to disambiguate matching names. See [Selecting Mail mailboxes](#selecting-mail-mailboxes-with---mailbox). |
 | `--from <date>` / `--to <date>` | Date window on email timestamps. `YYYY-MM-DD` (local time; `--to` includes the whole day) or ISO 8601 date-time. A thread keeps only its emails inside the window, and its counts and timestamps describe that window. |
 | `--party <address>` | Only threads in which this address took part, as sender, To, Cc or Bcc of an email in the selected mailbox(es) and date window. The whole matching thread is kept, including emails between other people that also match the other filters. Repeat the option to require all of the addresses. |
 | `--only` | Needs `--party`. Within each thread, keeps only the emails that feature the party address in From, To, Cc or Bcc; emails of the same thread between other people are left out. With several `--party` options an email must feature all of them. Emails, timestamps, participants and per-participant counts then describe just the emails kept. |
@@ -165,6 +166,28 @@ Notes:
 
 - `export` and `list` accept the same selection options, so `list` shows exactly the threads `export` would write.
 - Progress and diagnostics go to **stderr**; the `list` result goes to **stdout**, so it can be piped or redirected.
+
+## Selecting Mail mailboxes with `--mailbox`
+
+In Apple Mail, a mailbox is the item shown in the sidebar under an account. `--mail-directory` chooses the local Mail data store; `--mailbox` narrows a command to messages filed in one or more of those mailboxes. The option works with `export`, `list`, `stats`, `topics` and `analyse`. It can be combined with `--party`, `--from`, `--to`, `--only` and the other selection options.
+
+```sh
+# Messages filed in the Case mailbox
+mail-utils list --mailbox Case
+
+# Combine a mailbox with an address and date window
+mail-utils export --mailbox Case --party alice@example.com --from 2025-01-01 --to 2025-12-31
+
+# Select the union of two mailboxes
+mail-utils stats --mailbox Case --mailbox Projects
+
+# Analyse only the selected mailbox and address
+mail-utils analyse --mailbox Case --party alice@example.com "What deadlines did we agree on?"
+```
+
+Mailbox matching ignores case and accents. A name matches only when it identifies one mailbox. If a name is ambiguous, the command lists the matching paths and Mail URLs. Use a nested path such as `INBOX/Case` to be more specific, or pass the full Mail mailbox URL shown in the error. Repeating `--mailbox` combines the selected mailboxes. An email filed in more than one selected mailbox is still included once.
+
+Without `--mailbox`, commands search all mailboxes in the selected Mail data store. The mailbox's account is part of its Mail URL, so a duplicate name under another account can be disambiguated with the full URL.
 
 ## Selecting threads with `--party` and `--only`
 
@@ -271,8 +294,8 @@ mail-utils stats --party alice@example.com --only --my-address me@example.com --
 
 Lists the nouns found in the most emails, with dates, peak month, who mentions them and an example.
 It runs on-device with Apple's NaturalLanguage framework. Without `--party`, it analyzes every
-selected thread in the Mail data store; `--from`, `--to`, `--min-messages` and `--include-deleted`
-still apply.
+selected thread in the Mail data store; `--mailbox`, `--from`, `--to`, `--min-messages` and
+`--include-deleted` still apply.
 
 ```sh
 mail-utils topics --party alice@example.com --lang it --ignore cosa,grazie,saluti
@@ -302,18 +325,23 @@ unset OPENAI_API_KEY
 ```
 
 The silent prompt keeps the key out of shell history and does not echo it while you type. The key is
-read from `OPENAI_API_KEY`; unset the variable when finished. `AnalysisKit` pseudonymises thread
-subjects and participant labels and replaces matching labels, email addresses, phone numbers and URLs in email bodies before
-the provider call. Participant and subject aliases are restored locally in the answer; email, phone
-and URL placeholders remain redacted. Dates are retained. This reduces direct identifiers but
-cannot guarantee anonymity because message content can still identify people. Attachments are not
-included. If an `.emlx` body is unavailable, the Mail database snippet is used when present. Large
-selections are split into bounded requests, summarized, then used for a final answer; this can make
-several API calls and increase runtime and usage. Narrow the selection with `--mailbox`, `--party`,
-`--from` or `--to` to reduce the amount sent.
+read from `OPENAI_API_KEY`; unset the variable when finished. It is not stored in the package or
+passed as a CLI argument.
+
+Before sending, `AnalysisKit` pseudonymises thread subjects and participant labels, then replaces
+matching labels, email addresses, phone numbers and URLs in email bodies. The alias mapping stays in
+memory for this command, and matching subject and participant aliases in the answer are restored
+locally. Email, phone and URL placeholders remain redacted, and dates are retained. This reduces
+direct identifiers but cannot guarantee anonymity because message content can still identify people.
+Attachments are not included. If an `.emlx` body is unavailable, the Mail database snippet is used
+when present.
+
+Large selections are split into bounded requests. The command summarizes the chunks and asks for a
+final answer over those summaries. This can make several API calls and increase runtime and usage.
+Narrow the selection with `--mailbox`, `--party`, `--from` or `--to` to reduce the amount sent. The
+resulting pseudonymised text is handled under the provider's data policies.
 
 ## Time zones
-
 
 - `--from` and `--to` written as a bare `YYYY-MM-DD` are interpreted in your **local time zone**, and `--to` includes the whole day. An ISO 8601 date-time (for example `2024-03-02T09:15:00Z`) is taken as written.
 - `stats` and `topics` group and print dates in **local time**, or UTC with `--utc`.
@@ -324,6 +352,7 @@ several API calls and increase runtime and usage. Narrow the selection with `--m
 - **Read-only.** The `Envelope Index` database (plus its `-wal` / `-shm` files) is copied to a temporary folder and read from there. Mail's live database is never opened, locked or checkpointed. The copy is deleted afterwards.
 - **Local by default.** Only `analyse` uses the network; it sends pseudonymised text to the selected
   provider.
+- **Analysis privacy.** Pseudonymisation reduces direct identifiers but does not guarantee anonymity; message content and context can still identify people.
 - **Safe to open.** HTML exports contain no scripts or remote content, and the sender's own HTML is never rendered.
 - **Sensitive output.** Exports contain private correspondence (including other people's emails). Store and share them accordingly.
 
@@ -351,6 +380,7 @@ Mail/
 │   └── MailUtils/
 │       ├── MailUtils.swift           entry point: `mail-utils` and its subcommands
 │       ├── SelectionOptions.swift    shared selection options, date parsing, loading
+│       ├── MailboxSelection.swift    resolves mailbox names and paths to Mail URLs
 │       ├── ExportCommand.swift       `export`
 │       ├── ListCommand.swift         `list`
 │       ├── StatsCommand.swift        `stats`
@@ -384,7 +414,7 @@ Mail/
 | --- | --- |
 | `messages` | Emails: timestamps (`date_sent`, falling back to `date_received` and `display_date`), `deleted` flag, `global_message_id`, `remote_id`, `subject_prefix`, `conversation_id`, and links to the tables below. |
 | `subjects`, `summaries` | Subject text and the snippet shown when a body is unavailable. |
-| `mailboxes` | Mailbox URL, used to prefer the `.emlx` file in the right folder. |
+| `mailboxes` | Mailbox URLs, used for `--mailbox` filtering and to prefer the `.emlx` file in the right folder. |
 | `addresses` | Email addresses and display names of senders and recipients. |
 | `recipients` | To / Cc / Bcc per email, with their order. |
 | `message_global_data` | The Message-ID header, shared by copies of the same email in several mailboxes. |
