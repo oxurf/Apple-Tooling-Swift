@@ -103,8 +103,8 @@ whatsapp-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first] [--media 
 whatsapp-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 whatsapp-utils stats   [SELECTION]
 whatsapp-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
-whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [-q|--question QUESTION]
-whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] QUESTION  # legacy form
+whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] [-q|--question QUESTION]
+whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] QUESTION  # legacy form
 
 SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -126,6 +126,8 @@ SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DAT
 | `-n`, `--limit N` | `topics`: number of topics (default 15). |
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
 | `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5.4-mini`). |
+| `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
+| `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
 
@@ -151,7 +153,7 @@ read from `OPENAI_API_KEY`; it is never stored in the package or passed as a CLI
 variable when finished. Before sending, `analyse` replaces chat titles and participant labels with
 stable aliases
 (`Conversation 1`, `Participant 1`) and replaces occurrences of those labels, email addresses, phone
-numbers and URLs in message text with placeholders. Dates remain so the model can answer questions
+numbers and URLs in message text and in the question with placeholders. Dates remain so the model can answer questions
 about timing. The alias mapping stays in memory for the duration of the command, and matching
 conversation and participant aliases in the answer are restored locally before printing. Redacted
 email, phone and URL placeholders remain placeholders in the answer. Attachments without text are
@@ -161,6 +163,32 @@ The resulting text leaves the machine and is handled under the provider's data p
 selections are split into bounded requests; the command summarizes the chunks and asks a final
 question over those summaries. This can make several API calls and increase runtime and usage. Narrow
 the selection with `--from`, `--to` or `--party` to reduce the amount sent.
+
+### Masking people and checking what is sent
+
+The question is masked with the same mapping as the transcript. Part of a name is
+enough if it fits one person: "Ana" resolves to "Ana López". If it fits several, the command stops
+and lists them. Partial names must be capitalised, because "will" or "rose" may be ordinary words;
+a lowercase one is sent as it is, with a warning. In message text only full labels are
+replaced, so add `--subject 'Ana López=Ana'` to mask "Ana" there too.
+
+Use `--subject 'Name=alias,alias'` (repeatable) to give one person's names, email addresses and phone
+numbers a single pseudonym, `Person 1`, in both the transcript and the question. The answer shows `Name`.
+Phone numbers match by their digits, with or without the country code. The person need not be
+in the chat, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
+subjects cannot share one.
+
+`--dry-run` prints the mapping, the masked question and the masked transcript, then stops. It calls no
+API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you save it.
+
+```sh
+whatsapp-utils analyse --party "Ana" --dry-run \
+  --subject 'Ana López=Ana,ana@example.com,+39 333 123 4567' --question 'What did Ana promise?'
+```
+
+If the question contains a personal name that nothing masks, a warning goes to stderr. The name is
+still sent. Detection is on-device and best-effort: it misses many names, especially lowercase ones,
+so check with `--dry-run` when it matters.
 
 The command uses a provider-neutral `ConversationContext` and
 `ConversationAnalysisProvider` interface. `AnalysisProviderRegistry` currently creates the OpenAI
@@ -481,8 +509,9 @@ With `--media`, the same setting decides the timestamp in the copied files' name
   ever read by the file copy.
 - **Media is copied, never moved.** With `--media`, files in WhatsApp's `Message/Media` folder are
   only read; the copies are written to the output directory.
-- **Local only.** No network access is used anywhere. `topics` uses on-device NaturalLanguage
-  models, and `--media` never downloads anything.
+- **Local by default.** Only `analyse` uses the network; it sends pseudonymised text and the masked
+  question to the selected provider, and nothing with `--dry-run`. `topics` uses on-device
+  NaturalLanguage models, and `--media` never downloads anything.
 - **Sensitive output.** Transcripts, stats and topic reports contain private conversations
   (including other people's messages), and the `_media` folders contain their photos, videos and
   voice notes. Store and share them accordingly.

@@ -6,7 +6,7 @@ struct AnalyseCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "analyse",
         abstract: "Ask an LLM a question about selected WhatsApp messages.",
-        discussion: "Requires OPENAI_API_KEY. By default, the selected messages from every chat are included.")
+        discussion: "Requires OPENAI_API_KEY, except with --dry-run. By default, the selected messages from every chat are included.")
 
     @OptionGroup var selection: SelectionOptions
 
@@ -22,6 +22,16 @@ struct AnalyseCommand: ParsableCommand {
     @Option(help: "Provider model name (default: gpt-5.4-mini).")
     var model = "gpt-5.4-mini"
 
+    @Option(
+        name: .customLong("subject"),
+        help: ArgumentHelp(
+            "Give one person's names, addresses and numbers a single pseudonym. Repeatable.",
+            valueName: "Name=alias,alias"))
+    var subjects: [String] = []
+
+    @Flag(help: "Print the mapping (with real names), masked question and masked transcript. Sends nothing and needs no API key.")
+    var dryRun = false
+
     mutating func validate() throws {
         guard questionOption != nil || positionalQuestion != nil else {
             throw ValidationError("Provide a question with --question (or as a positional argument).")
@@ -29,6 +39,7 @@ struct AnalyseCommand: ParsableCommand {
         guard questionOption == nil || positionalQuestion == nil else {
             throw ValidationError("Provide the question with --question or as a positional argument, not both.")
         }
+        _ = try AnalysisSubject.parse(subjects)
     }
 
     func run() throws {
@@ -60,10 +71,12 @@ struct AnalyseCommand: ParsableCommand {
             sourceName: "WhatsApp",
             conversationName: conversationName,
             entries: entries)
-        let llm = try AnalysisProviderRegistry.make(provider: provider, model: model)
-        let anonymized = ConversationAnonymizer.anonymize(conversation)
-        let answer = try ConversationAnalyzer(provider: llm).answer(question: question, about: anonymized.context)
-        print(anonymized.restore(answer))
-        Log.info("Analysed \(selectedMessageCount) text messages across \(chats.count) chat(s) with \(provider) / \(model).")
+        let analysis = AnalysisRun(
+            question: question, subjects: try AnalysisSubject.parse(subjects),
+            provider: provider, model: model, dryRun: dryRun)
+        print(try analysis.output(for: conversation))
+        if !dryRun {
+            Log.info("Analysed \(selectedMessageCount) text messages across \(chats.count) chat(s) with \(provider) / \(model).")
+        }
     }
 }

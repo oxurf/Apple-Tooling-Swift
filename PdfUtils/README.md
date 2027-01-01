@@ -12,7 +12,7 @@ The PDFs are never modified.
 
 - macOS 13 (Ventura) or later
 - Swift 5.9 or later
-- `OPENAI_API_KEY` for `analyse`
+- `OPENAI_API_KEY` for `analyse`, except with `--dry-run`
 
 ## Build
 
@@ -29,7 +29,7 @@ swift test
 
 ```
 pdf-utils topics  --path PATH [--path PATH]... [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] -q|--question QUESTION
+pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] -q|--question QUESTION
 ```
 
 | Option | Meaning |
@@ -40,6 +40,8 @@ pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODE
 | `--ignore` | `topics`: nouns to skip. |
 | `-q`, `--question` | `analyse`: the question. |
 | `--provider`, `--model` | `analyse`: defaults are `openai` and `gpt-5.4-mini`. |
+| `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
+| `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
 
 ## Which files are read
 
@@ -77,13 +79,37 @@ unset OPENAI_API_KEY
 ```
 
 One entry per page is sent, with its page number. `Shared/AnalysisKit` replaces file paths, email
-addresses, phone numbers and URLs with placeholders, and splits large selections into several
-requests. Page numbers may be lost in that case, as each part is summarised first.
+addresses, phone numbers and URLs with placeholders, in the text and in the question, and splits
+large selections into several requests. Page numbers may be lost in that case, as each part is summarised first.
+
+### Masking people and checking what is sent
+
+The question is masked with the same mapping as the text. Part of a
+subject's name is enough there if it fits one subject and is capitalised; if it fits several, the
+command stops and lists them. File names must be given in full.
+
+Use `--subject 'Name=alias,alias'` (repeatable) to give one person's names, email addresses and phone
+numbers a single pseudonym, `Person 1`, in both the text and the question. The answer shows `Name`.
+Phone numbers match by their digits, with or without the country code. The person need not be
+mentioned in every PDF, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
+subjects cannot share one.
+
+`--dry-run` prints the mapping, the masked question and the masked text, then stops. It calls no
+API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you save it.
+
+```sh
+pdf-utils analyse --path ~/Documents/contracts --dry-run \
+  --subject 'Ana López=Ana,A. López' -q 'When does the agreement with Ana end?'
+```
+
+If the question contains a personal name that nothing masks, a warning goes to stderr. The name is
+still sent. Detection is on-device and best-effort: it misses many names, especially lowercase ones,
+so check with `--dry-run` when it matters.
 
 ## Privacy and limitations
 
 - Names, postal addresses and other details **inside** the documents are sent to the provider as
-  they are.
+  they are, except for the people listed with `--subject`.
 - Dates, year ranges and common amount formats are sent as they are. Other long numbers, such as
   invoice numbers, can still be replaced with `<PHONE>`.
 - Running headers and footers repeat on every page and can show up as topics; use `--ignore`.

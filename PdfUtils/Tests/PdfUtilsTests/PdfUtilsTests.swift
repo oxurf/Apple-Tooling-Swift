@@ -147,6 +147,15 @@ final class AnalyseCommandTests: XCTestCase {
         XCTAssertNoThrow(try AnalyseCommand.parse(["--path", "a", "-q", "why?"]))
     }
 
+    func testSubjectAndDryRunOptions() throws {
+        let command = try AnalyseCommand.parse([
+            "--path", "a", "-q", "why?", "--dry-run", "--subject", "Ana López=Ana", "--subject", "Bob=Rob,Bobby",
+        ])
+        XCTAssertEqual(command.subjects, ["Ana López=Ana", "Bob=Rob,Bobby"])
+        XCTAssertTrue(command.dryRun)
+        XCTAssertThrowsError(try AnalyseCommand.parse(["--path", "a", "-q", "why?", "--subject", "=Ana"]))
+    }
+
     func testPathRepeats() throws {
         let command = try TopicsCommand.parse(["--path", "a", "--path", "b"])
         XCTAssertEqual(command.input.paths, ["a", "b"])

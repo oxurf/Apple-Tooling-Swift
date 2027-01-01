@@ -18,19 +18,42 @@ Add the local package and product to that package's manifest:
 .product(name: "AnalysisKit", package: "AnalysisKit")
 ```
 
-Convert source messages to `ConversationEntry` values, anonymise the context, call the selected
-provider, then restore aliases in the answer locally:
+Convert source messages to `ConversationEntry` values and pass them to `AnalysisRun`, which masks the
+transcript and the question, asks the provider and restores the names in the answer:
 
 ```swift
 let context = ConversationContext(
     sourceName: "Messages",
     conversationName: "selected conversation",
     entries: entries)
-let anonymized = ConversationAnonymizer.anonymize(context)
-let provider = try AnalysisProviderRegistry.make(provider: "openai", model: "gpt-5.4-mini")
-let answer = try provider.answer(question: question, about: anonymized.context)
-print(anonymized.restore(answer))
+let run = AnalysisRun(
+    question: question,
+    subjects: try AnalysisSubject.parse(["Ana López=Ana,+39 333 123 4567"]),
+    provider: "openai", model: "gpt-5.4-mini", dryRun: false)
+print(try run.output(for: context))
 ```
+
+With `dryRun: true` the output is the mapping, masked question and masked transcript, and nothing is
+sent. Pass `partialNames: false` when senders are not people, as `pdf-utils` does for file names.
+
+To call a provider yourself, use `ConversationAnonymizer.anonymize` and always send
+`result.mask(question)`, never the original question: `ConversationAnalyzer` repeats it in every
+chunk summary prompt.
+
+## Masking rules
+
+Text is masked in this order, and masked text is never scanned again:
+
+1. known email addresses and phone numbers (phones match by digits)
+2. other email addresses (`<EMAIL>`) and URLs (`<URL>`)
+3. full labels, longest first
+4. in questions only, capitalised partial names; an ambiguous one is an error
+5. other phone numbers (`<PHONE>`)
+
+If one label has several owners, a subject (`Person N`) wins over a participant (`Participant N`), and a
+participant over a conversation (`Conversation N`). "Me" is never replaced in text.
+
+## Providers
 
 The OpenAI adapter reads `OPENAI_API_KEY` from the environment. `ConversationAnalyzer` sends small
 conversations in one request; it splits larger ones into bounded requests, summarizes each chunk

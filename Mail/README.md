@@ -115,8 +115,8 @@ mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
 mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [-q|--question QUESTION]
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] QUESTION  # legacy form
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] [-q|--question QUESTION]
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] QUESTION  # legacy form
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
@@ -148,6 +148,8 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | `-q, --question <text>` | Question to ask about the selected threads. Required unless supplied as the legacy positional question. Do not use both forms. |
 | `--provider` | LLM provider. Currently `openai`. |
 | `--model` | Model name. Default: `gpt-5.4-mini`. |
+| `--subject 'Name=alias,alias'` | Give all of a person's identifiers one pseudonym. Repeatable. |
+| `--dry-run` | Print the mapping, masked question and masked transcript. No API call or key. |
 
 ### `export` options
 
@@ -333,7 +335,7 @@ read from `OPENAI_API_KEY`; unset the variable when finished. It is not stored i
 passed as a CLI argument.
 
 Before sending, `AnalysisKit` pseudonymises thread subjects and participant labels, then replaces
-matching labels, email addresses, phone numbers and URLs in email bodies. The alias mapping stays in
+matching labels, email addresses, phone numbers and URLs in email bodies and in the question. The alias mapping stays in
 memory for this command, and matching subject and participant aliases in the answer are restored
 locally. Email, phone and URL placeholders remain redacted, and dates are retained. This reduces
 direct identifiers but cannot guarantee anonymity because message content can still identify people.
@@ -344,6 +346,33 @@ Large selections are split into bounded requests. The command summarizes the chu
 final answer over those summaries. This can make several API calls and increase runtime and usage.
 Narrow the selection with `--mailbox`, `--party`, `--from` or `--to` to reduce the amount sent. The
 resulting pseudonymised text is handled under the provider's data policies.
+
+### Masking people and checking what is sent
+
+The question is masked with the same mapping as the transcript. Part of a name is
+enough if it fits one person: "Ana" resolves to "Ana López". If it fits several, the command stops
+and lists them. Partial names must be capitalised, because "will" or "rose" may be ordinary words;
+a lowercase one is sent as it is, with a warning. In message text only full labels are
+replaced, so add `--subject 'Ana López=Ana'` to mask "Ana" there too.
+
+Use `--subject 'Name=alias,alias'` (repeatable) to give one person's names, email addresses and phone
+numbers a single pseudonym, `Person 1`, in both the transcript and the question. The answer shows `Name`.
+Phone numbers match by their digits, with or without the country code. The person need not be
+a sender, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
+subjects cannot share one.
+
+`--dry-run` prints the mapping, the masked question and the masked transcript, then stops. It calls no
+API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you save it.
+
+```sh
+mail-utils analyse --party alice@example.com --dry-run \
+  --subject 'Alice Rossi=Alice,alice@example.com,+39 333 123 4567' \
+  --question 'What did Alice agree to?'
+```
+
+If the question contains a personal name that nothing masks, a warning goes to stderr. The name is
+still sent. Detection is on-device and best-effort: it misses many names, especially lowercase ones,
+so check with `--dry-run` when it matters.
 
 ## Time zones
 

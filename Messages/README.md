@@ -99,8 +99,8 @@ messages-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first]
 messages-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 messages-utils stats   [SELECTION]
 messages-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
-messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [-q|--question QUESTION]
-messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] QUESTION  # legacy form
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] [-q|--question QUESTION]
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] QUESTION  # legacy form
 
 SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -119,6 +119,8 @@ SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--u
 | `-n`, `--limit N` | `topics`: number of topics (default 15). |
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
 | `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5.4-mini`). |
+| `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
+| `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
 
@@ -333,13 +335,41 @@ unset OPENAI_API_KEY
 The silent prompt keeps the key out of shell history and does not echo it while you type. The key is
 read from `OPENAI_API_KEY` and is not stored or passed as a CLI argument. Unset the variable when
 finished. Before sending, `AnalysisKit` pseudonymises conversation and participant labels and
-replaces matching labels, emails, phone numbers and URLs in message text. Oversized selections are
+replaces matching labels, emails, phone numbers and URLs in message text and in the question. Oversized selections are
 split into bounded requests, summarized, then used for a final answer; this can make several API
 calls and increase runtime and usage. Narrow the selection with `--from`, `--to` or `--party` to
 reduce the amount sent. The aliases in the answer are restored locally;
 email, phone and URL placeholders remain redacted. Dates remain available. This reduces direct
 identifiers but cannot guarantee anonymity, because content and context can still identify people.
 Attachments without text are not included.
+
+### Masking people and checking what is sent
+
+The question is masked with the same mapping as the transcript. Part of a name is
+enough if it fits one person: "Ana" resolves to "Ana López". If it fits several, the command stops
+and lists them. Partial names must be capitalised, because "will" or "rose" may be ordinary words;
+a lowercase one is sent as it is, with a warning. In message text only full labels are
+replaced, so add `--subject 'Ana López=Ana'` to mask "Ana" there too.
+
+Use `--subject 'Name=alias,alias'` (repeatable) to give one person's names, email addresses and phone
+numbers a single pseudonym, `Person 1`, in both the transcript and the question. The answer shows `Name`.
+Phone numbers match by their digits, with or without the country code. The person need not be
+in the conversation, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
+subjects cannot share one.
+
+`--dry-run` prints the mapping, the masked question and the masked transcript, then stops. It calls no
+API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you save it.
+
+```sh
+messages-utils analyse --party "+39 333 123 4567" --dry-run \
+  --subject 'Ana López=Ana,+39 333 123 4567' --question 'What did Ana promise?'
+```
+
+If the question contains a personal name that nothing masks, a warning goes to stderr. The name is
+still sent. Detection is on-device and best-effort: it misses many names, especially lowercase ones,
+so check with `--dry-run` when it matters.
+
+Messages labels people by number or email address, so `--subject` is how to ask about them by name.
 
 ## Time zones
 

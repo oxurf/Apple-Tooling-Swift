@@ -15,7 +15,8 @@ be built, installed, archived, and released independently.
 
 `Shared/AnalysisKit` is the shared local Swift package for conversation context, provider selection,
 anonymisation and LLM adapters. `whatsapp-utils`, `messages-utils`, `mail-utils` and `pdf-utils` use it for
-their `analyse` commands.
+their `analyse` commands. All four mask the question as well as the transcript, and accept `--subject` to
+control pseudonyms and `--dry-run` to see what would be sent.
 
 ## Requirements
 
@@ -214,8 +215,8 @@ More in its [README.md](./Mail/README.md).
 `topics` lists the most-discussed nouns and `analyse` asks an LLM a question about the text.
 
 ```console
-pdf-utils topics ~/Documents/contracts
-pdf-utils analyse ~/Documents/contracts -q 'When does each agreement end?'
+pdf-utils topics --path ~/Documents/contracts
+pdf-utils analyse --path ~/Documents/contracts -q 'When does each agreement end?'
 ```
 
 More in its [README.md](./PdfUtils/README.md).
