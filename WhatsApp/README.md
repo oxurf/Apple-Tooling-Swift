@@ -178,6 +178,17 @@ Phone numbers match by their digits, with or without the country code. The perso
 in the chat, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
 subjects cannot share one.
 
+`Name` is the real name and is never sent: the LLM only sees `Person 1`, `Person 2` and so on, in the
+order of the `--subject` options. For example, with
+`--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
+
+| Stage | Text |
+|---|---|
+| You ask | What did Ana promise? |
+| LLM receives | What did Person 1 promise? |
+| LLM answers | Person 1 promised to pay. |
+| You see | Ana López promised to pay. |
+
 `--dry-run` prints the mapping, the masked question and the masked transcript, then stops. It calls no
 API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you save it.
 
