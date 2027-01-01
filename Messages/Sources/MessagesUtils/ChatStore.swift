@@ -337,7 +337,7 @@ func fetchMessages(
     let placeholders = Array(repeating: "?", count: conversation.chatIDs.count).joined(separator: ",")
     let rows = try database.rows(
         """
-        SELECT m.ROWID, m.date, m.is_from_me, m.text, m.attributedBody,
+        SELECT m.ROWID AS message_id, m.date, m.is_from_me, m.text, m.attributedBody,
                m.service, h.id AS sender_id,
                (SELECT group_concat(COALESCE(a.transfer_name, a.filename), '; ')
                   FROM message_attachment_join maj
@@ -358,7 +358,7 @@ func fetchMessages(
     var messages: [ChatMessage] = []
     messages.reserveCapacity(rows.count)
     for row in rows {
-        guard let rowID = row["ROWID"].integer, seen.insert(rowID).inserted else { continue }
+        guard let rowID = row["message_id"].integer, seen.insert(rowID).inserted else { continue }
         let content = row["text"].string ?? decodeAttributedBody(row["attributedBody"]) ?? ""
         let text = content.replacingOccurrences(of: "\u{fffc}", with: "")
             .trimmingCharacters(in: .whitespacesAndNewlines)
