@@ -413,6 +413,7 @@ about them by name.
   The exception is an entity that is also a sender, which then counts like any other sender.
 - Repeat `--subjects-file` to combine several files. Listing a subject in two of them is an error.
 - `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
+- Numbers follow the order of the files, then `--subject`, then `--redact`. They can change between runs.
 - Unknown keys, wrong types and empty names or aliases are errors.
 - With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
   under "Not found in this selection", which also reveals typos.
@@ -425,6 +426,19 @@ messages-utils analyse --party "+39 333 123 4567" --subjects-file ~/Private/peop
   -q 'What did Ana say about Falcon?'
 ```
 
+### When someone shows up as `Participant N`
+
+A sender who matches nobody you listed is a `Participant N`, numbered by first appearance. To make them
+one of your people, add their label to that person's `aliases`:
+
+1. Run with `--dry-run` and find the label in the mapping, such as `Participant 1 = +39 333 123 4567`.
+2. Add it to the person: `{"name": "Ana López", "aliases": ["Ana", "+39 333 123 4567"]}`. For one run, use
+   `--subject 'Ana López=+39 333 123 4567'`.
+
+The sender is now `Person N`. Labels must match in full, ignoring case; phone numbers match by their
+digits. A sender called "Ana" is not taken for "Ana López" unless you list "Ana", because it could be
+another Ana.
+
 ### Notes sent with the question
 
 Before the transcript, the model gets short notes:
@@ -435,7 +449,8 @@ Notes from the user (first person means the user):
 - Person 1: my landlord
 ```
 
-- Which of the participants is you, if you sent a message in the selection, so that "What did I promise?" works.
+- The first line tells the model which participant is you, so that "What did I promise?" works. It is left
+  out if you sent nothing in the selection.
 - A `role` is sent only if its subject appears in the selection or in the question.
 - Names in a role are masked like those in the question, so "Ana's sister" does not reveal Ana.
 

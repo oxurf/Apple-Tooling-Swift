@@ -146,6 +146,7 @@ on-device and best-effort: it misses many names, especially lowercase ones, so c
 - An entity matches only in full: "Project" does not stand for "Project Falcon".
 - Repeat `--subjects-file` to combine several files. Listing a subject in two of them is an error.
 - `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
+- Numbers follow the order of the files, then `--subject`, then `--redact`. They can change between runs.
 - Unknown keys, wrong types and empty names or aliases are errors.
 - With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
   under "Not found in this selection", which also reveals typos.

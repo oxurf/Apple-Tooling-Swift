@@ -146,6 +146,8 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | Option | Meaning |
 |---|---|
 | `-q, --question <text>` | Question to ask about the selected threads. Required unless supplied as the legacy positional question. Do not use both forms. |
+| `--my-address <address>` | One of your own addresses, so that the model knows who "I" is. Repeatable. See [Notes](#notes-sent-with-the-question). |
+| `--me <name>` | Label for your own emails (default `Me`). Needs `--my-address`. |
 | `--provider` | LLM provider. Currently `openai`. |
 | `--model` | Model name. Default: `gpt-5.4-mini`. |
 | `--subject 'Name=alias,alias'` | Give all of a person's identifiers one pseudonym. Repeatable. |
@@ -415,6 +417,7 @@ on-device and best-effort: it misses many names, especially lowercase ones, so c
   The exception is an entity that is also a sender, which then counts like any other sender.
 - Repeat `--subjects-file` to combine several files. Listing a subject in two of them is an error.
 - `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
+- Numbers follow the order of the files, then `--subject`, then `--redact`. They can change between runs.
 - Unknown keys, wrong types and empty names or aliases are errors.
 - With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
   under "Not found in this selection", which also reveals typos.
@@ -427,6 +430,19 @@ mail-utils analyse --party alice@example.com --subjects-file ~/Private/people.js
   -q 'What did Ana say about Falcon?'
 ```
 
+### When someone shows up as `Participant N`
+
+A sender who matches nobody you listed is a `Participant N`, numbered by first appearance. To make them
+one of your people, add their label to that person's `aliases`:
+
+1. Run with `--dry-run` and find the label in the mapping, such as `Participant 1 = ana@example.com`.
+2. Add it to the person: `{"name": "Ana López", "aliases": ["Ana", "ana@example.com"]}`. For one run, use
+   `--subject 'Ana López=ana@example.com'`.
+
+The sender is now `Person N`. Labels must match in full, ignoring case; phone numbers match by their
+digits. A sender called "Ana" is not taken for "Ana López" unless you list "Ana", because it could be
+another Ana.
+
 ### Notes sent with the question
 
 Before the transcript, the model gets short notes:
@@ -437,10 +453,15 @@ Notes from the user (first person means the user):
 - Person 1: my landlord
 ```
 
-- With `--my-address`, which of the participants is you. Without it, the model cannot tell, and a question
-  like "What did I promise?" has no clear answer.
+- The first line tells the model which participant is you. It needs `--my-address`: without it, a question
+  like "What did I promise?" has no clear answer. It is left out if you sent nothing in the selection.
 - A `role` is sent only if its subject appears in the selection or in the question.
 - Names in a role are masked like those in the question, so "Ana's sister" does not reveal Ana.
+
+```sh
+mail-utils analyse --party alice@example.com --my-address me@example.com \
+  --subjects-file ~/Private/people.json --dry-run -q 'What did I promise Ana?'
+```
 
 **Roles are sent to the provider, and a role can identify someone by itself** ("the mayor of Siena"). Keep
 them general, and check the notes with `--dry-run`.

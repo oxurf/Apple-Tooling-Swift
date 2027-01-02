@@ -59,7 +59,7 @@ Text is masked in this order, and masked text is never scanned again:
 1. known email addresses and phone numbers (phones match by digits)
 2. other email addresses (`<EMAIL>`) and URLs (`<URL>`)
 3. full labels, longest first
-4. in questions only, capitalised partial names; an ambiguous one is an error
+4. in questions and roles only, capitalised partial names; an ambiguous one is an error
 5. other phone numbers (`<PHONE>`)
 
 If one label has several owners, a subject (`Person N`, `Entity N`, or its own name if kept) wins over a
