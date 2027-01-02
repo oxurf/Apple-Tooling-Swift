@@ -1,35 +1,33 @@
 import ArgumentParser
+import CLIKit
 import Foundation
 
-/// Options that decide *which* correspondence is selected. Shared by `export` and `list`.
+/// Options that decide *which* correspondence is selected. Shared by every subcommand.
 struct SelectionOptions: ParsableArguments {
     @Option(
         name: .shortAndLong,
-        help:
-            "Mail data directory: a version folder such as ~/Library/Mail/V10, or its parent. Defaults to the newest ~/Library/Mail/V*."
+        help: ArgumentHelp(
+            "Mail data directory: a version folder such as ~/Library/Mail/V10, or its parent. Defaults to the newest ~/Library/Mail/V*.",
+            valueName: "dir")
     )
     var mailDirectory: String?
 
     @Option(
         name: .customLong("mailbox"),
-        help:
-            "Only messages filed in this Mail mailbox. Repeat to include several mailboxes. Match a mailbox name, path or full Mail mailbox URL."
+        help: ArgumentHelp(
+            "Only messages filed in this Mail mailbox. Repeat to include several mailboxes. Match a mailbox name, path or full Mail mailbox URL.",
+            valueName: "name")
     )
     var mailboxes: [String] = []
 
-    @Option(
-        help:
-            "Only emails on or after this date. YYYY-MM-DD (local time) or an ISO 8601 date-time. Threads keep only their emails inside the window."
-    )
-    var from: DateInput?
-
-    @Option(help: "Only emails on or before this date. A bare YYYY-MM-DD includes that whole day.")
-    var to: DateInput?
+    /// Threads keep only their emails inside the window.
+    @OptionGroup var dates: DateOptions
 
     @Option(
         name: .customLong("party"),
-        help:
-            "Only threads in which this address took part, as sender, To, Cc or Bcc of any email. Give it more than once to require all of those addresses."
+        help: ArgumentHelp(
+            "Only threads in which this address took part, as sender, To, Cc or Bcc of any email. Give it more than once to require all of those addresses.",
+            valueName: "address")
     )
     var parties: [String] = []
 
@@ -39,7 +37,7 @@ struct SelectionOptions: ParsableArguments {
     )
     var only = false
 
-    @Option(help: "Skip threads with fewer than this many emails.")
+    @Option(help: ArgumentHelp("Skip threads with fewer than this many emails.", valueName: "n"))
     var minMessages: Int = 1
 
     @Flag(help: "Include messages Mail has flagged as deleted.")
@@ -51,9 +49,6 @@ struct SelectionOptions: ParsableArguments {
         }
         if minMessages < 1 {
             throw ValidationError("--min-messages must be at least 1.")
-        }
-        if let lowerBound = from, let upperBound = to, lowerBound.date > upperBound.date {
-            throw ValidationError("--from must not be later than --to.")
         }
     }
 }
@@ -77,30 +72,18 @@ extension SelectionOptions {
         let location = try MailLocation.resolve(override: mailDirectory)
         Log.info("Mail data: \(location.root.path)")
 
-        // Date window as inclusive Unix-second bounds.
-        var lower = Int64.min
-        var upper = Int64.max
-        var rangeParts: [String] = []
-        if let fromValue = self.from {
-            lower = Int64(fromValue.date.timeIntervalSince1970.rounded(.down))
-            rangeParts.append("from \(fromValue.text)")
-        }
-        if let toValue = self.to {
-            var end = toValue.date
-            if toValue.dateOnly {
-                end =
-                    Calendar.current.date(byAdding: .day, value: 1, to: end)
-                    ?? end.addingTimeInterval(86_400)
-            }
-            upper = Int64(end.timeIntervalSince1970.rounded(.down)) - (toValue.dateOnly ? 1 : 0)
-            rangeParts.append("to \(toValue.text)")
-        }
+        // Inclusive Unix-second bounds.
+        let window = dates.window
+        let lower = window.lower.map { Int64($0.timeIntervalSince1970.rounded(.down)) } ?? .min
+        let upper = window.upper.map {
+            Int64($0.timeIntervalSince1970.rounded(.down)) - (window.upperExclusive ? 1 : 0)
+        } ?? .max
 
         let snapshot: DatabaseSnapshot
         do {
             snapshot = try DatabaseSnapshot.make(from: location.databaseURL)
         } catch {
-            throw ExportError.io(
+            throw ToolError.message(
                 """
                 Could not copy \(location.databaseURL.path): \(error.localizedDescription)
                 If this is a permissions error, grant Full Disk Access to your terminal \
@@ -148,54 +131,7 @@ extension SelectionOptions {
             threads: threads,
             parties: partySet.sorted(),
             mailboxes: selectedMailboxURLs.map(MailboxSelection.displayName(for:)),
-            rangeDescription: rangeParts.isEmpty ? nil : rangeParts.joined(separator: " ")
+            rangeDescription: dates.rangeDescription
         )
-    }
-}
-
-/// A `--from` / `--to` value.
-struct DateInput: ExpressibleByArgument {
-    let date: Date
-    let dateOnly: Bool
-    let text: String
-
-    init?(argument: String) {
-        let trimmed = argument.trimmingCharacters(in: .whitespaces)
-
-        let iso = ISO8601DateFormatter()
-        let optionSets: [ISO8601DateFormatter.Options] = [
-            [.withInternetDateTime],
-            [.withInternetDateTime, .withFractionalSeconds],
-        ]
-        for options in optionSets {
-            iso.formatOptions = options
-            if let parsed = iso.date(from: trimmed) {
-                self.date = parsed
-                self.dateOnly = false
-                self.text = trimmed
-                return
-            }
-        }
-
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = .current
-        let formats: [(String, Bool)] = [
-            ("yyyy-MM-dd'T'HH:mm:ss", false),
-            ("yyyy-MM-dd'T'HH:mm", false),
-            ("yyyy-MM-dd HH:mm:ss", false),
-            ("yyyy-MM-dd HH:mm", false),
-            ("yyyy-MM-dd", true),
-        ]
-        for (format, only) in formats {
-            formatter.dateFormat = format
-            if let parsed = formatter.date(from: trimmed) {
-                self.date = parsed
-                self.dateOnly = only
-                self.text = trimmed
-                return
-            }
-        }
-        return nil
     }
 }

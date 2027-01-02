@@ -2,7 +2,7 @@ import ArgumentParser
 
 /// The options of every `analyse` command that choose the LLM.
 public struct ProviderOptions: ParsableArguments {
-    @Option(help: "LLM provider: openai or anthropic.")
+    @Option(help: ArgumentHelp("LLM provider: openai or anthropic.", valueName: "name"))
     public var provider = "openai"
 
     @Option(

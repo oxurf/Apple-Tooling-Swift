@@ -4,18 +4,6 @@ import XCTest
 @testable import MessagesUtils
 
 final class MessagesUtilsTests: XCTestCase {
-    func testDateWindowIncludesTheWholeToDay() {
-        let utc = TimeZone(secondsFromGMT: 0)!
-        let day = DateInput(argument: "2026-01-05")
-        let window = DateWindow(from: day, to: day, timeZone: utc)
-        XCTAssertTrue(window.contains(Date(timeIntervalSince1970: 1_767_571_200)))
-        XCTAssertTrue(window.contains(Date(timeIntervalSince1970: 1_767_657_599)))
-        XCTAssertFalse(window.contains(Date(timeIntervalSince1970: 1_767_657_600)))
-        XCTAssertFalse(window.contains(nil))
-        XCTAssertTrue(DateWindow().contains(nil))
-        XCTAssertNil(DateInput(argument: "yesterday"))
-    }
-
     func testStoreLoadsAChatFromAFixtureDatabase() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

@@ -323,31 +323,6 @@ final class HTMLRendererTests: XCTestCase {
     }
 }
 
-// MARK: - Date input
-
-final class DateInputTests: XCTestCase {
-    func testDateOnly() throws {
-        let input = try XCTUnwrap(DateInput(argument: "2024-03-02"))
-        XCTAssertTrue(input.dateOnly)
-        XCTAssertEqual(input.text, "2024-03-02")
-    }
-
-    func testISO8601DateTime() throws {
-        let input = try XCTUnwrap(DateInput(argument: "2024-03-02T09:15:00Z"))
-        XCTAssertFalse(input.dateOnly)
-        XCTAssertEqual(input.date.timeIntervalSince1970, 1_709_370_900, accuracy: 0.5)
-    }
-
-    func testLocalDateTimeIsNotDateOnly() throws {
-        let input = try XCTUnwrap(DateInput(argument: "2024-03-02 09:15"))
-        XCTAssertFalse(input.dateOnly)
-    }
-
-    func testRejectsGarbage() {
-        XCTAssertNil(DateInput(argument: "yesterday"))
-    }
-}
-
 // MARK: - Mail location
 
 final class MailLocationTests: XCTestCase {

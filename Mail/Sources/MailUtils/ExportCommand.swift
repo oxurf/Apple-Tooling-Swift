@@ -1,4 +1,5 @@
 import ArgumentParser
+import CLIKit
 import Foundation
 
 enum ExportFormat: String, ExpressibleByArgument, CaseIterable {
@@ -25,7 +26,7 @@ struct ExportCommand: ParsableCommand {
             database is never touched) and the .emlx message files next to it.
 
             Emails are grouped into threads by Mail's own conversation id. Each thread becomes one \
-            file, named after its first email's UTC timestamp so files sort chronologically. \
+            file, named after its first email's timestamp so files sort chronologically. \
             A file starts with the earliest and latest email timestamps, the number of emails, \
             every participant and how many emails each one sent, followed by the emails in order.
 
@@ -57,12 +58,15 @@ struct ExportCommand: ParsableCommand {
 
     @Option(
         name: .shortAndLong,
-        help:
-            "Output directory (created if needed). Files go into a subfolder named after the --party address ('__only' appended with --only), or 'all' without --party."
+        help: ArgumentHelp(
+            "Output directory (created if needed). Files go into a subfolder named after the --party address ('__only' appended with --only), or 'all' without --party.",
+            valueName: "dir")
     )
     var output: String = "mail-export"
 
-    @Option(help: "File format: markdown (default), html, or both (files side by side).")
+    @OptionGroup var order: OrderOptions
+
+    @Option(help: "File format: markdown, html, or both (files side by side).")
     var format: ExportFormat = .markdown
 
     @Flag(
@@ -73,19 +77,13 @@ struct ExportCommand: ParsableCommand {
     func run() throws {
         let loaded = try selection.load()
 
-        if loaded.threads.isEmpty {
-            print("No matching threads found.")
-            return
-        }
+        if loaded.threads.isEmpty { throw noResults("No threads match.") }
 
         Log.info("Indexing .emlx files (this can take a while on large mailboxes)…")
         let index = EmlxIndex(root: loaded.location.root)
         Log.info("Found \(index.fileCount) .emlx files")
 
-        let outputURL = URL(
-            fileURLWithPath: (output as NSString).expandingTildeInPath, isDirectory: true
-        )
-        .appendingPathComponent(
+        let outputURL = expandedURL(output, isDirectory: true).appendingPathComponent(
             TextTools.folderName(forParties: loaded.parties, only: selection.only),
             isDirectory: true)
         let exporter = Exporter(
@@ -93,6 +91,9 @@ struct ExportCommand: ParsableCommand {
             locator: EmlxLocator(index: index),
             names: DisplayNames.collect(from: loaded.messages),
             formats: format.kinds,
+            dates: DateFormat(timeZone: selection.dates.timeZone),
+            zoneName: selection.dates.zoneName,
+            newestFirst: order.newestFirst,
             verbose: verbose
         )
         let summary = try exporter.export(
@@ -102,7 +103,7 @@ struct ExportCommand: ParsableCommand {
         )
 
         print(
-            "Exported \(summary.emails) emails in \(summary.threads) threads (\(summary.filesWritten) files) to \(outputURL.path)"
+            "Exported \(summary.emails) email(s) in \(summary.threads) thread(s) (\(summary.filesWritten) file(s)) to \(outputURL.path)"
         )
         if summary.missingBodies > 0 {
             Log.info(

@@ -1,183 +1,107 @@
-# safari-tabs-backup
+# safari-utils
 
-A small, dependency-free macOS command-line tool (Swift) that backs up Safari's tab groups database (`SafariTabs.db`). It:
+Backs up Safari's tab groups. `backup` copies the database that holds them, `SafariTabs.db`, to a folder, by default in
+iCloud Drive. It only writes if something changed, so you can run it as often as you like.
 
-1. **Snapshots** Safari's tabs database consistently, using SQLite's online backup API.
-2. **Detects changes** by comparing the snapshot's content (excluding volatile SQLite header counters) with the last successful snapshot.
-3. **Syncs** changed snapshots incrementally to a backup folder with `rsync`. By default that folder is in iCloud Drive.
+Safari's data is never changed. The tool does not use the network; if the folder is in iCloud Drive, macOS uploads it.
 
-Defaults match the original script's locations under `~/Library`.
-
-Everything runs locally. The tool never modifies Safari's data and never touches the network itself; if the backup folder is in iCloud Drive, macOS syncs it.
-
----
-
-## Contents
-
-- [Requirements](#requirements)
-- [Build and install](#build-and-install)
-- [Where the database lives](#where-the-database-lives)
-- [Quick start](#quick-start)
-- [Command-line reference](#command-line-reference)
-- [How a run works](#how-a-run-works)
-- [Time zones](#time-zones)
-- [Privacy and safety](#privacy-and-safety)
-- [Troubleshooting](#troubleshooting)
-- [Project layout and internals](#project-layout-and-internals)
-- [Known limitations](#known-limitations)
-
----
-
-## Requirements
-
-| Item | Requirement |
-| --- | --- |
-| OS | macOS 13 (Ventura) or later |
-| Toolchain | Swift 5.9+ (Xcode or the Command Line Tools) |
-| Libraries | System `sqlite3` and the built-in `CryptoKit` framework. No third-party packages. |
-| Tools | `rsync` at `/usr/bin/rsync` (included with macOS) |
-| Permissions | **Full Disk Access** for the terminal or process running the tool (see [Where the database lives](#where-the-database-lives)) |
-
-## Build and install
+## Install
 
 ```sh
-cd Safari
-swift build -c release
-.build/release/safari-tabs-backup --help
-.build/release/safari-tabs-backup
+./install.sh Safari     # from the repository root
 ```
 
-To use it from anywhere, copy the binary to a directory on your `PATH`:
+It goes into `~/.local/bin`. See [Install](../README.md#install) for requirements, other locations and completion in
+zsh. During development, run it from this folder with `swift run safari-utils`.
 
-```sh
-cp .build/release/safari-tabs-backup ~/.local/bin/
-```
+The former name, `safari-tabs-backup`, is installed too. It runs `safari-utils backup` and takes the same options.
 
-Unchanged snapshots are skipped, so the tool is cheap to run repeatedly from a scheduler such as `launchd`.
-
-## Where the database lives
-
-If you don't pass any paths, the tool uses these defaults (`~` is expanded):
+## Where the data is
 
 | What | Option | Default |
 | --- | --- | --- |
-| Source database | `--database` | `~/Library/Containers/com.apple.Safari/Data/Library/Safari/SafariTabs.db` |
-| Synchronized backup | `--backup-dir` | `~/Library/Mobile Documents/com~apple~CloudDocs/SafariTabGroupsBackups` |
-| Local snapshot and content hash | `--snapshot-dir` | `~/Library/Caches/safaritabsbackup` |
+| Safari's database | `--db` | `~/Library/Containers/com.apple.Safari/Data/Library/Safari/SafariTabs.db` |
+| The backup | `--backup-dir` | `~/Library/Mobile Documents/com~apple~CloudDocs/SafariTabGroupsBackups` |
+| Local copy and hash | `--snapshot-dir` | `~/Library/Caches/safaritabsbackup` |
 | Logs | `--log-dir` | `~/Library/Logs` |
 
-**macOS privacy protection:** Safari's container is protected. If the tool reports that the database was not found (or `Operation not permitted`), grant your terminal app **Full Disk Access** (System Settings > Privacy & Security > Full Disk Access), then restart the terminal.
+macOS protects this data: if you get `Operation not permitted`, give your terminal
+[Full Disk Access](../README.md#full-disk-access).
 
 ## Quick start
 
 ```sh
-# Back up with the default locations
-safari-tabs-backup
-
-# Choose where the backup, local snapshot and logs go
-safari-tabs-backup --backup-dir ~/Backups/SafariTabs --snapshot-dir ~/.cache/safari-tabs --log-dir ~/Logs
-
-# Back up a different database file
-safari-tabs-backup --database /path/to/SafariTabs.db
-
-# See what happened
-tail ~/Library/Logs/safaritabsbackup.log
+safari-utils backup                                       # back up if anything changed
+safari-utils backup --backup-dir ~/Backups/SafariTabs     # to another folder
+safari-utils backup --force                               # even if nothing changed
+tail ~/Library/Logs/safaritabsbackup.log                  # what happened?
 ```
 
 ## Command-line reference
 
-```
-safari-tabs-backup [--database PATH] [--backup-dir DIR] [--snapshot-dir DIR] [--log-dir DIR]
-```
+`safari-utils backup --help` shows the same. What the tools have in common is in
+[Conventions](../README.md#conventions).
 
-| Option | Description |
+| Option | Meaning |
 | --- | --- |
-| `--database PATH` | Source database. Default: see [above](#where-the-database-lives). |
-| `--backup-dir DIR` | Synchronized snapshot destination. Created if needed. |
-| `--snapshot-dir DIR` | Local snapshot and content hash directory. Created if needed. |
-| `--log-dir DIR` | Directory for `safaritabsbackup.log` and `safaritabsbackup.err`. Created if needed. |
-| `-h`, `--help` | Show usage. |
+| `--db <path>` | Safari's database. `--database` works too. |
+| `--backup-dir <dir>` | Where the backup goes. |
+| `--snapshot-dir <dir>` | Where the local copy and the hash of the last backup go. |
+| `--log-dir <dir>` | Where `safaritabsbackup.log` and `safaritabsbackup.err` go. |
+| `--force` | Back up even if nothing changed. |
 
-Notes:
+Folders are created if needed.
 
-- Each option takes exactly one value; `~` in paths is expanded.
-- Log messages go to `safaritabsbackup.log` (and stdout). Errors go to `safaritabsbackup.err` (and stderr) as `ERROR: ...`, and the exit status is `1`.
-- Each log file is trimmed when it grows past 1000 lines: the last 500 lines are kept.
+## Backup
 
-## How a run works
+1. **Copy.** The database is opened read-only and copied with SQLite's backup function, so the copy is consistent even
+   while Safari is open. If it is locked, the tool tries again every 0.1 seconds.
+2. **Compare.** A hash of the copy is compared with that of the last backup. The first 100 bytes are left out, because
+   they hold counters that change even if no tab does.
+3. **Stop if nothing changed.** The run ends with `No changes since last backup` if the hash is the same, the last backup
+   went to the same folder, and it is still there.
+4. **Sync.** Otherwise `rsync` updates the backup in place, writing only what differs.
+5. **Remember.** The hash and the folder are saved in `content.sha` only after that worked, so a failed backup is tried
+   again next time.
 
-1. **Prepare.** Paths are expanded, the log directory is created and old log lines are trimmed. The source database must exist.
-2. **Snapshot** (`Backing up...`). The source is opened read-only and copied with SQLite's online backup API to `<snapshot-dir>/SafariTabs.db`. If the database is busy or locked, the copy retries every 0.1 seconds.
-3. **Hash** (`Hashing...`). A SHA-256 hash is computed over the snapshot **without its first 100 bytes** (the SQLite file header, which holds counters that change even when no tab changed). It is compared with `<snapshot-dir>/content.sha`, the hash of the last successful sync.
-4. **Skip if unchanged.** If the hashes match, the run logs `No changes since last backup` and stops.
-5. **Sync** (`Syncing...`). Otherwise `rsync --stats -c -i --no-whole-file --inplace` copies the snapshot into the backup directory (checksum comparison, updating the destination file in place). Every `rsync` output line is logged with an `rsync:` prefix.
-6. **Record.** Only after `rsync` succeeds is the new hash written to `content.sha` and `Backup updated` logged. A failed sync is therefore retried on the next run.
+Progress goes to stdout and to `safaritabsbackup.log`, and errors to stderr and `safaritabsbackup.err`. Times are local.
+A log of more than 1000 lines is cut to the last 500.
 
-## Time zones
+To run it regularly, let `launchd` start `~/.local/bin/safari-utils` with the argument `backup`, using the full path.
 
-Log lines are timestamped in your **local time zone** (`yyyy-MM-dd HH:mm:ss`). Nothing else in the tool depends on the time zone.
+## Privacy
 
-## Privacy and safety
-
-- **Read-only source.** The source database is opened read-only and copied with SQLite's backup API, so Safari's live file is never modified.
-- **Local only.** The tool itself uses no network access. If `--backup-dir` is in iCloud Drive, macOS syncs the backup.
-- **Sensitive output.** The snapshot and the backup contain your tab groups (titles and URLs of your tabs). Store and share them accordingly.
+- **Read-only.** Safari's database is opened read-only.
+- **Local.** The tool does not use the network, but a backup folder in iCloud Drive is uploaded by macOS.
+- **Sensitive output.** The backup and the local copy contain the titles and addresses of your tabs. Store them
+  accordingly.
 
 ## Troubleshooting
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `ERROR: … not found (missing Full Disk Access?)` | The database path is wrong, or your terminal lacks **Full Disk Access**. Check `--database` and grant access (see [Where the database lives](#where-the-database-lives)). |
-| `ERROR: could not launch rsync` / `rsync failed (exit code N)` | `/usr/bin/rsync` is missing or the backup directory isn't writable. The `rsync:` lines in the log show the details. |
-| `ERROR: missing value for --x` / `unexpected argument: …` | An option was given without a value, or an unknown argument was used. Run `--help`. |
-| `ERROR: unable to create log …` / `unable to write log …` | `--log-dir` isn't writable. Pick another directory. |
+| `database not found: … (missing Full Disk Access?)` | Check `--db`, and give your terminal [Full Disk Access](../README.md#full-disk-access). A scheduled job needs it for the program it starts. |
+| `could not launch rsync` / `rsync failed (exit code N)` | `/usr/bin/rsync` is missing or the backup directory isn't writable. The `rsync:` lines in the log show the details. |
+| `unable to write log …` | `--log-dir` isn't writable. Pick another directory. |
 | `No changes since last backup` | Normal: nothing in the tabs database changed since the last successful sync. |
-| You want to force a full re-sync | Delete `content.sha` in the snapshot directory and run again. |
+| No new backup, and nothing in the log | The scheduled job does not start the tool. Look at its own error output, for example with `launchctl print gui/$(id -u)/<label>`, and check that it runs a file that exists. |
 
-## Project layout and internals
+## Internals
 
 ```
 Safari/
-├── Package.swift                     Swift package manifest (macOS 13+)
-├── README.md                         this file
-└── Sources/
-    ├── CSQLite/                      system-library target exposing sqlite3 to Swift
-    │   ├── module.modulemap
-    │   └── shim.h
-    └── SafariTabsBackup/
-        └── main.swift                the whole CLI
+├── Sources/
+│   ├── CSQLite/                  makes sqlite3 available to Swift
+│   └── SafariUtils/
+│       ├── SafariUtils.swift     entry point and options
+│       └── Backup.swift          copy, hash, rsync and logs
+└── Tests/SafariUtilsTests/       tests on a database made for the purpose
 ```
 
-`main.swift` is organised in these parts:
-
-| Part | Purpose |
-| --- | --- |
-| `Options`, `parseArguments`, `usage` | Command-line parsing. |
-| `Logger` | `safaritabsbackup.log` / `.err` writing and trimming. |
-| `createSnapshot` | Consistent copy of the source database via the SQLite backup API. |
-| `contentHash` | SHA-256 of the snapshot without its first 100 bytes. |
-| `runRsync` | Incremental sync of the snapshot to the backup directory. |
-| `SafariTabsBackup.main` | Entry point that wires the steps together. |
-
-### Files used
-
-| File | Purpose |
-| --- | --- |
-| `<database>` (`SafariTabs.db`) | Source: Safari's tab groups database. Read-only. |
-| `<snapshot-dir>/SafariTabs.db` | Local consistent snapshot, rewritten on every run. |
-| `<snapshot-dir>/content.sha` | Content hash of the last successfully synced snapshot. |
-| `<backup-dir>/SafariTabs.db` | The synchronized backup copy. |
-| `<log-dir>/safaritabsbackup.log`, `.err` | Progress log and error log. |
-
-### Adding a new option
-
-1. Add a field to `Options` and parse it in `parseArguments`.
-2. Add a line to `usage()`.
-3. Use the value in `SafariTabsBackup.main`, and document it in this README.
+`rsync` must be at `/usr/bin/rsync`, where macOS has it. Run the tests with `swift test`.
 
 ## Known limitations
 
-- **One copy, no history.** The backup directory holds a single `SafariTabs.db` that is updated in place; earlier versions are not kept.
-- **Raw database.** The tool backs up the database file as is. It doesn't export or read the tabs into a readable format.
-- **Needs `rsync`.** The sync step runs `/usr/bin/rsync`, which is expected to be present (it ships with macOS).
-- **Schema independence, but not guarantees.** The tool doesn't interpret Safari's schema, but the file location is private to Safari and may change in a future macOS release.
+- **One copy, no history.** Each backup replaces the previous one.
+- **A database, not a list.** The tabs are not exported in a readable form.
+- **Safari's files are private to Apple** and can move in a future version of macOS. Then pass `--db`.

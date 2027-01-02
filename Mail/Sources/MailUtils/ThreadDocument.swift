@@ -22,6 +22,10 @@ struct ThreadDocument {
     let parsed: [ParsedEmail?]
     /// Most active senders first.
     let participants: [ThreadParticipant]
+    let newestFirst: Bool
+
+    /// Positions in `messages`, in the order to print them.
+    var order: [Int] { newestFirst ? messages.indices.reversed() : Array(messages.indices) }
 
     var first: Message { messages[0] }
     var last: Message { messages[messages.count - 1] }
@@ -46,6 +50,7 @@ struct IndexInfo {
     let threads: Int
     let emails: Int
     let rangeDescription: String?
+    let zoneName: String
 }
 
 /// "Alice (alice@example.com)", or just the address when no name is known.

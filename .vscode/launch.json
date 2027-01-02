@@ -85,20 +85,40 @@
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Apple-Tooling-Swift}/Safari",
-            "name": "Debug safari-tabs-backup (Safari)",
-            "target": "safari-tabs-backup",
+            "name": "Debug safari-utils (Safari)",
+            "target": "safari-utils",
             "configuration": "debug",
-            "preLaunchTask": "swift: Build Debug safari-tabs-backup (Safari)"
+            "preLaunchTask": "swift: Build Debug safari-utils (Safari)"
         },
         {
             "type": "swift",
             "request": "launch",
             "args": [],
             "cwd": "${workspaceFolder:Apple-Tooling-Swift}/Safari",
-            "name": "Release safari-tabs-backup (Safari)",
-            "target": "safari-tabs-backup",
+            "name": "Release safari-utils (Safari)",
+            "target": "safari-utils",
             "configuration": "release",
-            "preLaunchTask": "swift: Build Release safari-tabs-backup (Safari)"
+            "preLaunchTask": "swift: Build Release safari-utils (Safari)"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Apple-Tooling-Swift}/PdfUtils",
+            "name": "Debug pdf-utils (PdfUtils)",
+            "target": "pdf-utils",
+            "configuration": "debug",
+            "preLaunchTask": "swift: Build Debug pdf-utils (PdfUtils)"
+        },
+        {
+            "type": "swift",
+            "request": "launch",
+            "args": [],
+            "cwd": "${workspaceFolder:Apple-Tooling-Swift}/PdfUtils",
+            "name": "Release pdf-utils (PdfUtils)",
+            "target": "pdf-utils",
+            "configuration": "release",
+            "preLaunchTask": "swift: Build Release pdf-utils (PdfUtils)"
         }
     ]
 }

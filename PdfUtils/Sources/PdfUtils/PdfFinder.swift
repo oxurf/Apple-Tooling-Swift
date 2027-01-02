@@ -1,3 +1,4 @@
+import CLIKit
 import Foundation
 
 struct PdfFile: Equatable {
@@ -23,7 +24,7 @@ enum PdfFinder {
                 .resolvingSymlinksInPath().standardizedFileURL
             var isDirectory: ObjCBool = false
             guard FileManager.default.fileExists(atPath: root.path, isDirectory: &isDirectory) else {
-                throw PdfError.message("not found: \(root.path)")
+                throw ToolError.message("not found: \(root.path)")
             }
 
             var inRoot: [(url: URL, depth: Int)] = []
@@ -33,13 +34,13 @@ enum PdfFinder {
                     inRoot.append(
                         (root.appendingPathComponent(relativePath), depth + (paths.count > 1 ? 1 : 0)))
                 }
-                if inRoot.isEmpty { Log.info("warning: no PDF files under \(root.path)") }
+                if inRoot.isEmpty { Log.warning("no PDF files under \(root.path)") }
             } else {
                 guard root.pathExtension.lowercased() == "pdf" else {
-                    throw PdfError.message("not a PDF file or a folder: \(root.path)")
+                    throw ToolError.message("not a PDF file or a folder: \(root.path)")
                 }
                 guard FileManager.default.isReadableFile(atPath: root.path) else {
-                    throw PdfError.message("cannot read \(root.path)")
+                    throw ToolError.message("cannot read \(root.path)")
                 }
                 inRoot.append((root, 1))
             }
@@ -59,10 +60,10 @@ enum PdfFinder {
         do {
             _ = try fileManager.contentsOfDirectory(atPath: root.path)
         } catch {
-            throw PdfError.message("cannot read \(root.path): \(error.localizedDescription)")
+            throw ToolError.message("cannot read \(root.path): \(error.localizedDescription)")
         }
         guard let enumerator = fileManager.enumerator(atPath: root.path) else {
-            throw PdfError.message("cannot list \(root.path)")
+            throw ToolError.message("cannot list \(root.path)")
         }
 
         var relativePaths: [String] = []

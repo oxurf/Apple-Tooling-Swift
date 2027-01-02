@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build and test every Swift package in this repo (one package per top-level folder).
+# Build and test every Swift package in this repo: one tool per top-level folder, and the
+# libraries they share under Shared/.
 #
 # Usage: scripts/ci.sh [build|test|all] [Package ...]
 #
@@ -7,14 +8,15 @@
 #   test    swift test for each package that has a Tests/ directory
 #   all     both (default)
 #
-# With no package names, every folder containing a Package.swift is processed, so new
-# tools are picked up automatically. The script keeps going after a failure and reports
+# With no package names, every such folder containing a Package.swift is processed, so new
+# packages are picked up automatically. The script keeps going after a failure and reports
 # everything at the end, so one broken package doesn't hide the others.
 #
 # Examples:
 #   scripts/ci.sh
 #   scripts/ci.sh test VoiceMemos
 #   scripts/ci.sh build Mail Safari
+#   scripts/ci.sh test Shared/AnalysisKit
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -36,7 +38,7 @@ packages=()
 if [[ $# -gt 0 ]]; then
   packages=("$@")
 else
-  for manifest in */Package.swift; do
+  for manifest in Shared/*/Package.swift */Package.swift; do
     [[ -f "$manifest" ]] && packages+=("$(dirname "$manifest")")
   done
 fi

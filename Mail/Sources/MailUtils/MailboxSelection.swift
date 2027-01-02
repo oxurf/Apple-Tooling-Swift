@@ -1,3 +1,4 @@
+import CLIKit
 import Foundation
 
 /// Resolves user-facing mailbox names or paths to the exact Mail URLs stored in the database.
@@ -33,20 +34,20 @@ enum MailboxSelection {
 
         for rawRequest in requested {
             let request = rawRequest.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !request.isEmpty else { throw ExportError.io("--mailbox needs a non-empty value.") }
+            guard !request.isEmpty else { throw ToolError.message("--mailbox needs a non-empty value.") }
 
             let exact = mailboxes.values.filter { matchesExactly(request, mailbox: $0) }
             let candidates = exact.isEmpty
                 ? mailboxes.values.filter { matchesPartially(request, mailbox: $0) }
                 : exact
             guard !candidates.isEmpty else {
-                throw ExportError.io("No mailbox matches '\(request)'. Use a mailbox name or path from Mail.")
+                throw ToolError.message("No mailbox matches '\(request)'. Use a mailbox name or path from Mail.")
             }
             guard candidates.count == 1, let match = candidates.first else {
                 let matches = candidates.sorted { fold($0.path) < fold($1.path) }
                     .prefix(10).map { "  - \($0.path) [\($0.url)]" }
                     .joined(separator: "\n")
-                throw ExportError.io(
+                throw ToolError.message(
                     "'\(request)' matches multiple mailboxes:\n\(matches)\nUse a longer mailbox path or the full mailbox URL.")
             }
             selected.insert(match.url)

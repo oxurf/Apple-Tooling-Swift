@@ -1,4 +1,6 @@
 import ArgumentParser
+import CLIKit
+import ChatKit
 import Foundation
 
 extension MediaMode: ExpressibleByArgument {}
@@ -7,18 +9,23 @@ struct ExportCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "export", abstract: "Export chats to one text file per chat.")
 
-    @OptionGroup var selection: SelectionOptions
+    @OptionGroup var selection: ChatSelection<StoreOptions>
 
-    @Option(name: .shortAndLong, help: "Output directory.")
-    var output = "whatsapp_export"
+    @Option(
+        name: .shortAndLong,
+        help: ArgumentHelp("Output directory (created if needed).", valueName: "dir"))
+    var output = "whatsapp-export"
 
-    @Flag(help: "Oldest message first (default: newest first).")
-    var oldestFirst = false
+    @OptionGroup var order: OrderOptions
 
-    @Option(help: "Copy media next to the transcripts: images, or all (also video, audio, documents, GIFs, stickers).")
+    @Option(
+        help: ArgumentHelp(
+            "Copy media next to the transcripts: images, or all (also video, audio, documents, GIFs, stickers).",
+            valueName: "kind"))
     var media: MediaMode?
 
-    @Option(help: "Folder containing WhatsApp's Media directory. Needs --media.")
+    @Option(
+        help: ArgumentHelp("Folder containing WhatsApp's Media directory. Needs --media.", valueName: "dir"))
     var mediaRoot: String?
 
     mutating func validate() throws {
@@ -29,14 +36,14 @@ struct ExportCommand: ParsableCommand {
 
     func run() throws {
         let (store, chats) = try selection.load()
-        let output = URL(fileURLWithPath: NSString(string: self.output).expandingTildeInPath)
+        let output = expandedURL(self.output)
         try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
         let mode = media ?? .off
 
         // Media lives next to the ORIGINAL database, not the temporary snapshot.
         let roots: [URL]
         if let mediaRoot {
-            roots = [URL(fileURLWithPath: NSString(string: mediaRoot).expandingTildeInPath)]
+            roots = [expandedURL(mediaRoot)]
         } else {
             let container = store.source.deletingLastPathComponent()
             roots = [container.appendingPathComponent("Message"), container]
@@ -46,7 +53,7 @@ struct ExportCommand: ParsableCommand {
                 FileManager.default.fileExists(atPath: $0.appendingPathComponent("Media").path)
             })
         {
-            Log.info("warning: no 'Media' folder found under \(roots.map(\.path).joined(separator: " or ")); use --media-root DIR")
+            Log.warning("no 'Media' folder found under \(roots.map(\.path).joined(separator: " or ")); use --media-root DIR")
         }
 
         var totals = MediaExport(mode: mode, roots: roots)
@@ -56,13 +63,14 @@ struct ExportCommand: ParsableCommand {
         for chat in chats {
             let count = try exportChat(
                 database: store.database, chat: chat.row, pushNames: store.pushNames,
-                output: output, utc: selection.utc, me: selection.me,
-                oldestFirst: oldestFirst, window: selection.window,
+                output: output, utc: selection.dates.utc, me: selection.me,
+                newestFirst: order.newestFirst, window: selection.dates.window,
                 usedNames: &usedNames, media: &totals)
             totalMessages += count
             if count > 0 { exported += 1 }
         }
-        print("\nDone: \(exported) chats, \(totalMessages) messages -> \(output.standardizedFileURL.path)")
+        guard exported > 0 else { throw noResults("No messages match.") }
+        print("\nExported \(totalMessages) message(s) in \(exported) chat(s) to \(output.standardizedFileURL.path)")
         if mode != .off {
             print(
                 "Media: \(totals.copied) copied, \(totals.reused) already present, \(totals.missing) not on disk"
@@ -146,7 +154,7 @@ func exportChat(
     output: URL,
     utc: Bool,
     me: String,
-    oldestFirst: Bool,
+    newestFirst: Bool,
     window: DateWindow,
     usedNames: inout Set<String>,
     media: inout MediaExport
@@ -200,14 +208,14 @@ func exportChat(
         Type:      \(sessionTypes[sessionType] ?? "type \(sessionType)")\(chat.int("ZARCHIVED") != 0 ? " (archived)" : "")
         Messages:  \(rows.count)
         Range:     \(formatDate(firstDate, utc: utc)) -> \(formatDate(lastDate, utc: utc)) (\(zone))
-        Order:     \(oldestFirst ? "oldest" : "newest") first
+        Order:     \(newestFirst ? "newest" : "oldest") first
         Exported:  \(formatDate(Date(), utc: false))
         \(String(repeating: "=", count: 72))
 
         """
 
-    // The query is chronological; newest-first (the default) just reverses it.
-    let ordered = oldestFirst ? rows : Array(rows.reversed())
+    // The query is chronological.
+    let ordered = newestFirst ? Array(rows.reversed()) : rows
     var lastDay: String?
     for row in ordered {
         let timestamp = date(row.double("ZMESSAGEDATE"), utc: utc)

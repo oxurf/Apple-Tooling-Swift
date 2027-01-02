@@ -1,9 +1,11 @@
+import CLIKit
 import Foundation
 
 /// Self-contained HTML pages: inline CSS, no scripts, no remote resources.
 /// Email bodies are always shown as escaped plain text, never as the sender's HTML.
 struct HTMLRenderer {
     let people: PersonFormatter
+    let dates: DateFormat
 
     // MARK: - Thread page
 
@@ -15,8 +17,8 @@ struct HTMLRenderer {
         let heading = TextTools.oneLine(title)
 
         var body = "<header>\n<h1>\(Self.escape(heading))</h1>\n<dl class=\"meta\">\n"
-        body += Self.metaRow("Earliest email", Self.timeTag(first.date))
-        body += Self.metaRow("Latest email", Self.timeTag(last.date))
+        body += Self.metaRow("Earliest email", timeTag(first.date))
+        body += Self.metaRow("Latest email", timeTag(last.date))
         body += Self.metaRow("Emails", "\(doc.messages.count)")
         body += Self.metaRow("Participants", "\(doc.participants.count)")
         if doc.thread.conversationID > 0 {
@@ -32,10 +34,11 @@ struct HTMLRenderer {
         }
         body += "</tbody>\n</table>\n</header>\n"
 
-        for (offset, message) in doc.messages.enumerated() {
+        for offset in doc.order {
+            let message = doc.messages[offset]
             let parsedBody = doc.parsed[offset]
             body += "<article class=\"email\" id=\"email-\(offset + 1)\">\n"
-            body += "<h2>\(offset + 1). \(Self.timeTag(message.date)) — "
+            body += "<h2>\(offset + 1). \(timeTag(message.date)) — "
             body += "\(Self.escape(people.display(message.senderEmail, name: message.senderName)))</h2>\n"
             body += emailMeta(message, parsed: parsedBody, titleBase: titleBase)
             body += bodyHTML(message, parsed: parsedBody)
@@ -164,7 +167,8 @@ struct HTMLRenderer {
 
     func renderIndex(entries: [IndexEntry], info: IndexInfo) -> String {
         var body = "<header>\n<h1>Mail export</h1>\n<dl class=\"meta\">\n"
-        body += Self.metaRow("Generated", Self.timeTag(Date()))
+        body += Self.metaRow("Generated", timeTag(Date()))
+        body += Self.metaRow("Time zone", Self.escape(info.zoneName))
         if let range = info.rangeDescription {
             body += Self.metaRow("Range", Self.escape(range))
         }
@@ -180,7 +184,7 @@ struct HTMLRenderer {
             let link = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
             body += "<tr><td><a href=\"\(Self.escape(link))\">\(Self.escape(entry.title))</a></td>"
             body += "<td class=\"num\">\(entry.emails)</td><td class=\"num\">\(entry.participants)</td>"
-            body += "<td>\(DateFormat.day(entry.first))</td><td>\(DateFormat.day(entry.last))</td></tr>\n"
+            body += "<td>\(dates.day(entry.first))</td><td>\(dates.day(entry.last))</td></tr>\n"
         }
         body += "</tbody>\n</table>\n"
 
@@ -201,8 +205,8 @@ struct HTMLRenderer {
         "<dt>\(label)</dt><dd>\(valueHTML)</dd>\n"
     }
 
-    private static func timeTag(_ date: Date) -> String {
-        let iso = DateFormat.iso(date)
+    private func timeTag(_ date: Date) -> String {
+        let iso = dates.iso(date)
         return "<time datetime=\"\(iso)\">\(iso)</time>"
     }
 

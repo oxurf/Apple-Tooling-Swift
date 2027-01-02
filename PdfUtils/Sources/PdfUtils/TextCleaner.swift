@@ -20,14 +20,4 @@ enum TextCleaner {
             .filter { !$0.contains("://") && !$0.contains("www.") && !$0.contains("@") }
             .joined(separator: " ")
     }
-
-    /// About `length` characters of `text` surrounding `index`.
-    static func snippet(_ text: String, around index: String.Index, length: Int) -> String {
-        let start = text.index(index, offsetBy: -(length / 3), limitedBy: text.startIndex)
-            ?? text.startIndex
-        let end = text.index(start, offsetBy: length, limitedBy: text.endIndex) ?? text.endIndex
-        return (start > text.startIndex ? "…" : "")
-            + String(text[start..<end])
-            + (end < text.endIndex ? "…" : "")
-    }
 }

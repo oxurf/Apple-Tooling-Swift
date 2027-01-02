@@ -10,6 +10,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../Shared/AnalysisKit"),
+        .package(path: "../Shared/CLIKit"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2")
     ],
     targets: [
@@ -17,6 +18,7 @@ let package = Package(
             name: "MailUtils",
             dependencies: [
                 .product(name: "AnalysisKit", package: "AnalysisKit"),
+                .product(name: "CLIKit", package: "CLIKit"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser")
             ]
         ),

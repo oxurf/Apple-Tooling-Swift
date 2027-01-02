@@ -7,10 +7,10 @@ let package = Package(
     name: "VoiceMemosUtils",
     platforms: [.macOS(.v13)],
     products: [
-        // The binary is called `vmsearch`; rename freely.
         .executable(name: "voice-memos-utils", targets: ["VoiceMemosUtils"])
     ],
     dependencies: [
+        .package(path: "../Shared/CLIKit"),
         .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2")
     ],
     targets: [
@@ -24,18 +24,19 @@ let package = Package(
             name: "VoiceMemosUtils",
             dependencies: [
                 "VoiceMemosKit",
+                .product(name: "CLIKit", package: "CLIKit"),
                 .product(name: "ArgumentParser", package: "swift-argument-parser"),
             ],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency")
-            ],
+            ]
         ),
         .testTarget(
             name: "VoiceMemosUtilsTests",
             dependencies: ["VoiceMemosKit", "VoiceMemosUtils"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency")
-            ],
+            ]
         ),
     ]
 )

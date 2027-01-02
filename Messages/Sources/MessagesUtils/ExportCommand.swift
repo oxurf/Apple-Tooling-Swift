@@ -1,25 +1,29 @@
 import ArgumentParser
+import CLIKit
+import ChatKit
 import Foundation
 
 struct ExportCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "export", abstract: "Export conversations to one text file per chat.")
 
-    @OptionGroup var selection: SelectionOptions
+    @OptionGroup var selection: ChatSelection<StoreOptions>
 
-    @Option(name: .shortAndLong, help: "Output directory.")
-    var output = "messages_export"
+    @Option(
+        name: .shortAndLong,
+        help: ArgumentHelp("Output directory (created if needed).", valueName: "dir"))
+    var output = "messages-export"
 
-    @Flag(help: "Oldest message first (default: newest first).")
-    var oldestFirst = false
+    @OptionGroup var order: OrderOptions
 
     func run() throws {
         let (store, chats) = try selection.load()
         let output = expandedURL(self.output)
         let (files, messages) = try exportConversations(
             store: store, conversations: chats, output: output,
-            selection: selection, oldestFirst: oldestFirst)
-        print("Wrote \(files) conversation file(s), \(messages) messages -> \(output.standardizedFileURL.path)")
+            selection: selection, newestFirst: order.newestFirst)
+        guard files > 0 else { throw noResults("No messages match.") }
+        print("Exported \(messages) message(s) in \(files) chat(s) to \(output.standardizedFileURL.path)")
     }
 }
 
@@ -36,8 +40,8 @@ func exportConversations(
     store: ChatStore,
     conversations: [Conversation],
     output: URL,
-    selection: SelectionOptions,
-    oldestFirst: Bool
+    selection: ChatSelection<StoreOptions>,
+    newestFirst: Bool
 ) throws -> (Int, Int) {
     try FileManager.default.createDirectory(at: output, withIntermediateDirectories: true)
     var usedNames = Set<String>()
@@ -47,9 +51,9 @@ func exportConversations(
     for conversation in conversations {
         var messages = try selection.messages(of: conversation, in: store)
         guard !messages.isEmpty else { continue }
-        // The query is chronological; newest-first (the default) just reverses it.
-        if !oldestFirst { messages.reverse() }
-        let lines = messages.map { exportLine($0, utc: selection.utc) }
+        // The query is chronological.
+        if newestFirst { messages.reverse() }
+        let lines = messages.map { exportLine($0, utc: selection.dates.utc) }
 
         let base =
             conversation.isGroup
@@ -64,12 +68,12 @@ func exportConversations(
 
         let header = [
             "Conversation: \(conversation.title)",
-            "Type:         \(conversation.isGroup ? "group" : "one-to-one")",
+            "Type:         \(conversation.type)",
             "Participants: \(selection.me), "
                 + (conversation.participants.isEmpty
                     ? conversation.identifier : conversation.participants.joined(separator: ", ")),
             "Messages:     \(lines.count)",
-            "Order:        \(oldestFirst ? "oldest" : "most recent") first",
+            "Order:        \(newestFirst ? "newest" : "oldest") first",
             String(repeating: "=", count: 72),
             "",
         ]

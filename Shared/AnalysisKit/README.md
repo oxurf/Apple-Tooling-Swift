@@ -2,6 +2,8 @@
 
 Shared conversation analysis components for `whatsapp-utils`, `messages-utils`, `mail-utils`
 and `pdf-utils`.
+How the commands work for users is described in [Asking an LLM](../../docs/analyse.md).
+
 This package owns the provider-neutral conversation model, privacy processing, provider interface,
 provider selection and the OpenAI and Anthropic adapters. Each CLI remains responsible for loading and selecting its
 own source data, then adapts those records into `ConversationContext`.
@@ -32,6 +34,8 @@ let run = AnalysisRun(
     provider: "openai", model: "gpt-5.4-mini", dryRun: false)
 print(try run.output(for: context))
 ```
+
+Commands take `-q`, `--question` from `QuestionOptions`, so that every tool asks for it in the same way.
 
 Commands take `--max-input-tokens` and `--no-chunking` from `InputLimitOptions`, and pass them as
 `maxInputTokens:` and `chunking:`.

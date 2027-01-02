@@ -1,5 +1,7 @@
 import ArgumentParser
+import CLIKit
 import CSQLite
+import ChatKit
 import Foundation
 
 let appleEpochSeconds = 978_307_200.0
@@ -155,29 +157,11 @@ final class SQLiteDatabase {
     }
 }
 
-enum ToolError: Error, CustomStringConvertible {
-    case message(String)
-    var description: String {
-        switch self {
-        case .message(let value): return value
-        }
-    }
-}
-
-func fold(_ value: String) -> String {
-    value.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
-        .trimmingCharacters(in: .whitespacesAndNewlines)
-}
-
-func expandedURL(_ path: String) -> URL {
-    URL(fileURLWithPath: NSString(string: path).expandingTildeInPath)
-}
-
 func resolveDatabase(_ supplied: String?) throws -> URL {
     if let supplied {
         let url = expandedURL(supplied)
         guard FileManager.default.fileExists(atPath: url.path) else {
-            throw ToolError.message("Database not found: \(url.path)")
+            throw ToolError.message("database not found: \(url.path)")
         }
         return url
     }
@@ -191,7 +175,7 @@ func resolveDatabase(_ supplied: String?) throws -> URL {
         return match
     }
     throw ToolError.message(
-        "could not auto-detect chat.db. Pass its path explicitly. "
+        "could not auto-detect chat.db. Pass its path with --db. "
             + "If macOS reports Operation not permitted, grant Full Disk Access to your terminal."
     )
 }
@@ -409,40 +393,32 @@ func selectConversation(_ conversations: [Conversation], party: String) throws -
         return false
     }
 
-    var matches = conversations.filter(isExact)
-    if matches.isEmpty { matches = conversations.filter(isPartial) }
-
-    if matches.count == 1 { return matches[0] }
-    if matches.isEmpty {
-        throw ToolError.message("no chat matches '\(party)'. Run without --party to see every chat.")
-    }
-    var message = "'\(party)' matches \(matches.count) chats:\n"
-    for conversation in matches.prefix(10) {
-        message += "  - \(conversation.title)  [\(conversation.identifier)]\n"
-    }
-    if matches.count > 10 { message += "  ... and \(matches.count - 10) more\n" }
-    message += "Use a longer name, the phone number, the e-mail address or the full chat identifier to pick one."
-    throw ToolError.message(message)
+    let exact = conversations.filter(isExact)
+    return try ChatMatch.one(
+        exact.isEmpty ? conversations.filter(isPartial) : exact, party: party,
+        hint: "Use a longer name, the phone number, the e-mail address or the full chat identifier to pick one.")
 }
 
 // MARK: - Store
 
 typealias Chat = Conversation
 
-extension Conversation {
+extension Conversation: ChatInfo {
     var id: String { identifier }
-    var type: String { isGroup ? "group" : "one-to-one" }
+    var type: String { isGroup ? "group" : "individual" }
 }
 
-struct StoreOptions: ParsableArguments {
-    @Option(help: "Path to chat.db (auto-detected if omitted).")
+struct StoreOptions: ChatSourceOptions {
+    static let appName = "Messages"
+
+    @Option(help: ArgumentHelp("Path to chat.db (auto-detected if omitted).", valueName: "path"))
     var db: String?
 
     func open() throws -> ChatStore { try ChatStore(path: db) }
 }
 
 /// Reads a private snapshot of the database, removed again on deinit.
-final class ChatStore {
+final class ChatStore: ChatDatabase {
     let database: SQLiteDatabase
     private let temporaryDirectory: URL
 
