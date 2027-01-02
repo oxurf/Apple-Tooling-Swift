@@ -6,7 +6,7 @@ struct AnalyseCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "analyse",
         abstract: "Ask an LLM a question about selected Mail threads.",
-        discussion: "Requires OPENAI_API_KEY, except with --dry-run. Uses the same thread and email filters as the other commands.")
+        discussion: "Requires OPENAI_API_KEY, or ANTHROPIC_API_KEY with --provider anthropic, except with --dry-run. Uses the same thread and email filters as the other commands.")
 
     @OptionGroup var selection: SelectionOptions
     @OptionGroup var report: ReportOptions
@@ -17,12 +17,7 @@ struct AnalyseCommand: ParsableCommand {
     @Option(name: [.customShort("q"), .customLong("question")], help: "Question to ask about the selected Mail conversations.")
     var questionOption: String?
 
-    @Option(help: "LLM provider (currently: openai).")
-    var provider = "openai"
-
-    @Option(help: "Provider model name (default: gpt-5.4-mini).")
-    var model = "gpt-5.4-mini"
-
+    @OptionGroup var llm: ProviderOptions
     @OptionGroup var pseudonyms: PseudonymOptions
     @OptionGroup var limits: InputLimitOptions
 
@@ -36,6 +31,7 @@ struct AnalyseCommand: ParsableCommand {
     }
 
     func run() throws {
+        if !pseudonyms.dryRun { try llm.checkCredentials() }
         let question = questionOption ?? positionalQuestion ?? ""
         let loaded = try selection.load()
         let messages = loaded.selectedMessages
@@ -85,11 +81,11 @@ struct AnalyseCommand: ParsableCommand {
         let me = report.myAddresses.isEmpty ? nil : report.me ?? "Me"
         let analysis = AnalysisRun(
             question: question, subjects: try pseudonyms.resolvedSubjects(),
-            provider: provider, model: model, dryRun: pseudonyms.dryRun, me: me,
+            provider: llm.provider, model: llm.model, dryRun: pseudonyms.dryRun, me: me,
             maxInputTokens: limits.maxInputTokens, chunking: !limits.noChunking)
         print(try analysis.output(for: context))
         if !pseudonyms.dryRun {
-            Log.info("Analysed \(entries.count) email message(s) across \(loaded.threads.count) thread(s) with \(provider) / \(model).")
+            Log.info("Analysed \(entries.count) email message(s) across \(loaded.threads.count) thread(s) with \(llm.provider) / \(llm.model).")
         }
         if missingBodies > 0 {
             Log.info("Used snippets where bodies were unavailable for \(missingBodies) email(s).")

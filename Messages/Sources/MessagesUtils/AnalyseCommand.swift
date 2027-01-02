@@ -6,7 +6,7 @@ struct AnalyseCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "analyse",
         abstract: "Ask an LLM a question about selected Messages conversations.",
-        discussion: "Requires OPENAI_API_KEY, except with --dry-run. By default, selected text messages from every conversation are included.")
+        discussion: "Requires OPENAI_API_KEY, or ANTHROPIC_API_KEY with --provider anthropic, except with --dry-run. By default, selected text messages from every conversation are included.")
 
     @OptionGroup var selection: SelectionOptions
 
@@ -16,12 +16,7 @@ struct AnalyseCommand: ParsableCommand {
     @Option(name: [.customShort("q"), .customLong("question")], help: "Question to ask about the selected conversation.")
     var questionOption: String?
 
-    @Option(help: "LLM provider (currently: openai).")
-    var provider = "openai"
-
-    @Option(help: "Provider model name (default: gpt-5.4-mini).")
-    var model = "gpt-5.4-mini"
-
+    @OptionGroup var llm: ProviderOptions
     @OptionGroup var pseudonyms: PseudonymOptions
     @OptionGroup var limits: InputLimitOptions
 
@@ -35,6 +30,7 @@ struct AnalyseCommand: ParsableCommand {
     }
 
     func run() throws {
+        if !pseudonyms.dryRun { try llm.checkCredentials() }
         let question = questionOption ?? positionalQuestion ?? ""
         let (store, chats) = try selection.load()
         let formatter = DateFormatter()
@@ -62,11 +58,11 @@ struct AnalyseCommand: ParsableCommand {
             entries: entries)
         let analysis = AnalysisRun(
             question: question, subjects: try pseudonyms.resolvedSubjects(),
-            provider: provider, model: model, dryRun: pseudonyms.dryRun, me: selection.me,
+            provider: llm.provider, model: llm.model, dryRun: pseudonyms.dryRun, me: selection.me,
             maxInputTokens: limits.maxInputTokens, chunking: !limits.noChunking)
         print(try analysis.output(for: context))
         if !pseudonyms.dryRun {
-            Log.info("Analysed \(entries.count) text messages across \(chats.count) conversation(s) with \(provider) / \(model).")
+            Log.info("Analysed \(entries.count) text messages across \(chats.count) conversation(s) with \(llm.provider) / \(llm.model).")
         }
     }
 }

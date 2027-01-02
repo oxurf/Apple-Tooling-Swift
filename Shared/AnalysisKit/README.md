@@ -3,7 +3,7 @@
 Shared conversation analysis components for `whatsapp-utils`, `messages-utils`, `mail-utils`
 and `pdf-utils`.
 This package owns the provider-neutral conversation model, privacy processing, provider interface,
-provider selection and OpenAI adapter. Each CLI remains responsible for loading and selecting its
+provider selection and the OpenAI and Anthropic adapters. Each CLI remains responsible for loading and selecting its
 own source data, then adapts those records into `ConversationContext`.
 
 ## Use from a sibling utility package
@@ -72,7 +72,15 @@ names, except one that is a sender. "Me" is never replaced in text.
 
 ## Providers
 
-The OpenAI adapter reads `OPENAI_API_KEY` from the environment. In zsh, use a silent prompt so the
+Commands take `--provider` and `--model` from `ProviderOptions`, and call its `checkCredentials()` before
+loading anything.
+
+| Provider | API key | Default model | API |
+|---|---|---|---|
+| `openai` | `OPENAI_API_KEY` | `gpt-5.4-mini` | Chat Completions |
+| `anthropic` | `ANTHROPIC_API_KEY` | `claude-opus-5-6` | Messages, streamed |
+
+The adapters read the key from the environment. In zsh, use a silent prompt so the
 key does not echo or enter shell history:
 
 ```zsh
@@ -85,8 +93,8 @@ unset OPENAI_API_KEY
 
 New backends can conform to
 `ConversationAnalysisProvider` and be added to `AnalysisProviderRegistry` without changing source
-database adapters. Return the model's limit from `maxInputTokens`, and use `ConversationContext.stage`
-to word the prompt, as `OpenAIAnalysisProvider.prompt` does.
+database adapters. Return the model's limit from `maxInputTokens`, adjust `estimatedTokens(in:)` if its
+tokenizer needs more tokens than OpenAI's, and send `ConversationContext.prompt(question:)`.
 
 ## Large conversations
 
@@ -99,5 +107,5 @@ to word the prompt, as `OpenAIAnalysisProvider.prompt` does.
 3. condenses the evidence only if it does not fit in one request (`.condense`)
 4. answers from the evidence (`.answerFromEvidence`), and tells the model that it is not the transcript
 
-`OpenAIModelLimits` lists the limits of OpenAI models; add new models there. `TokenEstimate` is a local
+`OpenAIModelLimits` and `AnthropicAnalysisProvider.Model` list the limits of the models; add new models there. `TokenEstimate` is a local
 approximation that errs on the high side, so no tokenizer is needed.

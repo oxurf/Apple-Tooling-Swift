@@ -98,7 +98,7 @@ final class NotesTests: XCTestCase {
     func testPromptPutsTheNotesBeforeTheTranscript() {
         let plain = context([("G", "Bob", "Hi")])
         XCTAssertEqual(
-            OpenAIAnalysisProvider.prompt(question: "Q?", about: plain.with(notes: ["A", "B"]))
+            plain.with(notes: ["A", "B"]).prompt(question: "Q?")
                 .components(separatedBy: "\n").dropFirst().joined(separator: "\n"),
             """
 
@@ -115,7 +115,7 @@ final class NotesTests: XCTestCase {
             User question: Q?
             """)
         XCTAssertTrue(
-            OpenAIAnalysisProvider.prompt(question: "Q?", about: plain).contains("Conversation: Test\n\nTranscript:\n"))
+            plain.prompt(question: "Q?").contains("Conversation: Test\n\nTranscript:\n"))
     }
 
     func testEveryRequestCarriesTheNotesWithinTheBudget() throws {
@@ -133,7 +133,7 @@ final class NotesTests: XCTestCase {
         XCTAssertEqual(questions.last, "Q?")
         for request in provider.requests {
             XCTAssertEqual(request.context.notes, notes)
-            let prompt = OpenAIAnalysisProvider.prompt(question: request.question, about: request.context)
+            let prompt = request.context.prompt(question: request.question)
             XCTAssertLessThanOrEqual(TokenEstimate.tokens(in: prompt), budget)
         }
     }

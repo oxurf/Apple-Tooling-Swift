@@ -131,7 +131,7 @@ final class ConversationAnalyzerTests: XCTestCase {
     func testPromptOfEachStage() {
         let plain = context([entry("A", nil, "Hi")])
         func prompt(_ stage: Stage) -> String {
-            OpenAIAnalysisProvider.prompt(question: "Q?", about: plain.with(entries: plain.entries, stage: stage))
+            plain.with(entries: plain.entries, stage: stage).prompt(question: "Q?")
         }
         for (stage, body, last) in [
             (Stage.answer, "Transcript", "User question"), (.extract, "Transcript", "Task"),

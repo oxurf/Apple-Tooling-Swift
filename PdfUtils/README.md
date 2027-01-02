@@ -3,7 +3,7 @@
 A small macOS command-line tool (Swift) that works on PDFs:
 
 1. **Extract the main topics**, with the documents that mention them (`topics`).
-2. **Ask an LLM questions** about their text (`analyse`, currently OpenAI).
+2. **Ask an LLM questions** about their text (`analyse`, with OpenAI or Anthropic).
 
 `topics` runs locally. `analyse` sends the text of the PDFs to the configured LLM provider.
 The PDFs are never modified.
@@ -12,7 +12,7 @@ The PDFs are never modified.
 
 - macOS 13 (Ventura) or later
 - Swift 5.9 or later
-- `OPENAI_API_KEY` for `analyse`, except with `--dry-run`
+- `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` with `--provider anthropic`, for `analyse`, except with `--dry-run`
 
 ## Build
 
@@ -29,7 +29,7 @@ swift test
 
 ```
 pdf-utils topics  --path PATH [--path PATH]... [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] -q|--question QUESTION
+pdf-utils analyse --path PATH [--path PATH]... [--provider openai|anthropic] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] -q|--question QUESTION
 ```
 
 | Option | Meaning |
@@ -39,7 +39,7 @@ pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODE
 | `--lang` | `topics`: language of the documents (default: auto-detect). Also guides OCR. |
 | `--ignore` | `topics`: nouns to skip. |
 | `-q`, `--question` | `analyse`: the question. |
-| `--provider`, `--model` | `analyse`: defaults are `openai` and `gpt-5.4-mini`. |
+| `--provider`, `--model` | `analyse`: LLM and model: `openai` (default, with `gpt-5.4-mini`) or `anthropic` (with `claude-opus-5-6`). See [Providers](#providers). |
 | `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
 | `--subjects-file PATH` | `analyse`: JSON files of people and entities to mask or keep. Takes several, such as `./*.json`. Repeatable. See [Subjects file](#subjects-file). |
 | `--redact TERM` | `analyse`: Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
@@ -86,11 +86,33 @@ unset OPENAI_API_KEY
 One entry per page is sent, with its page number. `Shared/AnalysisKit` replaces file paths, email
 addresses, phone numbers and URLs with placeholders, in the text and in the question.
 
+### Providers
+
+| `--provider` | API key | Default model |
+|---|---|---|
+| `openai` (default) | `OPENAI_API_KEY` | `gpt-5.4-mini` |
+| `anthropic` | `ANTHROPIC_API_KEY` | `claude-opus-5-6` |
+
+Create an Anthropic key in the [Claude Console](https://platform.claude.com/keys/api-keys). API use is
+billed there, separately from a claude.ai plan. `claude-sonnet-5-6` and `claude-haiku-5-5` cost less.
+`claude-opus-5-6` requires Anthropic to retain requests for 30 days.
+
+```zsh
+read -s "ANTHROPIC_API_KEY?Paste Anthropic API key: "
+printf '\n'
+export ANTHROPIC_API_KEY
+pdf-utils analyse --path ~/Documents/contracts --provider anthropic -q 'What was agreed?'
+unset ANTHROPIC_API_KEY
+```
+
+If Claude's safety filter declines a request to an Opus, Fable or recent Sonnet model, the API may pass
+it to another Claude model. If that does not help, the command says that Claude declined.
+
 ### Large selections
 
 The whole selection is sent in one request if it fits in the model's input limit, which is known for
-current OpenAI models (272,000 tokens for the default `gpt-5.4-mini`). For any other model 50,000
-tokens are assumed; set the real limit with `--max-input-tokens`.
+current models (272,000 tokens for `gpt-5.4-mini`, 936,000 for `claude-opus-5-6`). For any other model
+50,000 tokens are assumed; set the real limit with `--max-input-tokens`.
 
 A larger selection is split between documents or pages where possible. The model extracts dated evidence with
 short quotes from each part, and then answers from that evidence. A warning says so, because details
@@ -103,8 +125,9 @@ can be lost: the answer is no longer based on the full text.
   account's tokens per minute.
 - `--dry-run` shows the estimated size and the number of parts.
 
-Some models with a limit above 272,000 tokens charge more for the whole request once it exceeds that
-size. `--max-input-tokens 272000` stays below it.
+Some models charge more for the whole request once it exceeds a certain size: many OpenAI models above
+272,000 tokens, and `claude-haiku-5-5` above 100,000. Set `--max-input-tokens` to that size to stay
+below it.
 
 ```zsh
 pdf-utils analyse --path ~/Documents/contracts --no-chunking --dry-run -q 'What was agreed?'
@@ -134,7 +157,7 @@ example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 | You see | Ana López promised to pay. |
 
 `--dry-run` prints the mapping, the estimated size, the notes, the masked question and the masked text, then stops. It
-calls no API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you
+calls no API and needs no API key. The mapping contains real names, so take care where you
 save it.
 
 ```sh

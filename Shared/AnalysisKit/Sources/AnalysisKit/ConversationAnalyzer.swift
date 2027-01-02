@@ -222,7 +222,7 @@ public struct ConversationAnalyzer {
         var current = ""
         var used = 0
         func append(_ piece: String) {
-            let size = max(1, TokenEstimate.tokens(in: piece))
+            let size = max(1, provider.estimatedTokens(in: piece))
             if used + size > room, !current.isEmpty {
                 result.append(copy(current))
                 current = ""
@@ -232,7 +232,7 @@ public struct ConversationAnalyzer {
             used += size
         }
         func appendWord(_ word: String) {
-            if TokenEstimate.tokens(in: word) > room { word.forEach { append(String($0)) } } else { append(word) }
+            if provider.estimatedTokens(in: word) > room { word.forEach { append(String($0)) } } else { append(word) }
         }
 
         var word = ""
@@ -261,12 +261,12 @@ public struct ConversationAnalyzer {
     }
 
     private func inputTokens(question: String, context: ConversationContext) -> Int {
-        Self.promptTokens + TokenEstimate.tokens(in: question) + TokenEstimate.tokens(in: context.sourceName)
-            + TokenEstimate.tokens(in: context.conversationName)
-            + TokenEstimate.tokens(in: context.notesBlock ?? "")
+        Self.promptTokens + provider.estimatedTokens(in: question) + provider.estimatedTokens(in: context.sourceName)
+            + provider.estimatedTokens(in: context.conversationName)
+            + provider.estimatedTokens(in: context.notesBlock ?? "")
             + context.entries.reduce(0) { $0 + tokens(in: $1) }
     }
 
     /// Includes the line break after the entry.
-    private func tokens(in entry: ConversationEntry) -> Int { TokenEstimate.tokens(in: entry.line) + 1 }
+    private func tokens(in entry: ConversationEntry) -> Int { provider.estimatedTokens(in: entry.line) + 1 }
 }

@@ -6,7 +6,7 @@ Command-line utilities for Apple Mail (Swift). Five subcommands:
 2. **List** the threads found in Mail, with email counts, participants and date ranges, without writing anything (`list`).
 3. **Count emails** per sender per day, ISO week and month (`stats`).
 4. **Extract the main topics** of the threads of an address (`topics`).
-5. **Ask an LLM questions** about selected email threads (`analyse`, currently OpenAI).
+5. **Ask an LLM questions** about selected email threads (`analyse`, with OpenAI or Anthropic).
 
 Exports, lists, statistics and topic extraction run locally. `analyse` sends selected email text to
 the configured LLM provider. The tool never modifies your Mail data.
@@ -115,8 +115,8 @@ mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
 mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] [-q|--question QUESTION]
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] QUESTION  # legacy form
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai|anthropic] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] [-q|--question QUESTION]
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai|anthropic] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] QUESTION  # legacy form
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
@@ -148,8 +148,8 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | `-q, --question <text>` | Question to ask about the selected threads. Required unless supplied as the legacy positional question. Do not use both forms. |
 | `--my-address <address>` | One of your own addresses, so that the model knows who "I" is. Repeatable. See [Notes](#notes-sent-with-the-question). |
 | `--me <name>` | Label for your own emails (default `Me`). Needs `--my-address`. |
-| `--provider` | LLM provider. Currently `openai`. |
-| `--model` | Model name. Default: `gpt-5.4-mini`. |
+| `--provider` | LLM provider: `openai` (default) or `anthropic`. See [Providers](#providers). |
+| `--model` | Model name. Default: `gpt-5.4-mini`, or `claude-opus-5-6` with `--provider anthropic`. |
 | `--subject 'Name=alias,alias'` | Give all of a person's identifiers one pseudonym. Repeatable. |
 | `--subjects-file <path>` | JSON files of people and entities to mask or keep. Takes several, such as `./*.json`. Repeatable. See [Subjects file](#subjects-file). |
 | `--redact <term>` | Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
@@ -352,11 +352,33 @@ when present.
 Narrow the selection with `--mailbox`, `--party`, `--from` or `--to` to reduce the amount sent. The
 resulting pseudonymised text is handled under the provider's data policies.
 
+### Providers
+
+| `--provider` | API key | Default model |
+|---|---|---|
+| `openai` (default) | `OPENAI_API_KEY` | `gpt-5.4-mini` |
+| `anthropic` | `ANTHROPIC_API_KEY` | `claude-opus-5-6` |
+
+Create an Anthropic key in the [Claude Console](https://platform.claude.com/keys/api-keys). API use is
+billed there, separately from a claude.ai plan. `claude-sonnet-5-6` and `claude-haiku-5-5` cost less.
+`claude-opus-5-6` requires Anthropic to retain requests for 30 days.
+
+```zsh
+read -s "ANTHROPIC_API_KEY?Paste Anthropic API key: "
+printf '\n'
+export ANTHROPIC_API_KEY
+mail-utils analyse --party alice@example.com --provider anthropic -q 'What was agreed?'
+unset ANTHROPIC_API_KEY
+```
+
+If Claude's safety filter declines a request to an Opus, Fable or recent Sonnet model, the API may pass
+it to another Claude model. If that does not help, the command says that Claude declined.
+
 ### Large selections
 
 The whole selection is sent in one request if it fits in the model's input limit, which is known for
-current OpenAI models (272,000 tokens for the default `gpt-5.4-mini`). For any other model 50,000
-tokens are assumed; set the real limit with `--max-input-tokens`.
+current models (272,000 tokens for `gpt-5.4-mini`, 936,000 for `claude-opus-5-6`). For any other model
+50,000 tokens are assumed; set the real limit with `--max-input-tokens`.
 
 A larger selection is split between threads or days where possible. The model extracts dated evidence with
 short quotes from each part, and then answers from that evidence. A warning says so, because details
@@ -369,8 +391,9 @@ can be lost: the answer is no longer based on the full text.
   account's tokens per minute.
 - `--dry-run` shows the estimated size and the number of parts.
 
-Some models with a limit above 272,000 tokens charge more for the whole request once it exceeds that
-size. `--max-input-tokens 272000` stays below it.
+Some models charge more for the whole request once it exceeds a certain size: many OpenAI models above
+272,000 tokens, and `claude-haiku-5-5` above 100,000. Set `--max-input-tokens` to that size to stay
+below it.
 
 ```zsh
 mail-utils analyse --party alice@example.com --no-chunking --dry-run -q 'What was agreed?'
@@ -402,7 +425,7 @@ example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 | You see | Ana López promised to pay. |
 
 `--dry-run` prints the mapping, the estimated size, the notes, the masked question and the masked transcript, then
-stops. It calls no API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care
+stops. It calls no API and needs no API key. The mapping contains real names, so take care
 where you save it.
 
 ```sh
