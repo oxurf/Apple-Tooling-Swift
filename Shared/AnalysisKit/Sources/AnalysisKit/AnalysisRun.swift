@@ -46,21 +46,32 @@ public struct AnalysisRun {
             warn("'\(name)' in the question is part of a known name but is lowercase, so it \(sent) as it is. Capitalise it if you mean the person.")
         }
 
-        if dryRun {
-            let mapping = anonymized.mapping.map { "\($0.alias) = \($0.originals.joined(separator: ", "))" }
-            return """
-                Mapping (real names; never sent):
-                \(mapping.joined(separator: "\n"))
-
-                Masked question:
-                \(masked.text)
-
-                Masked transcript:
-                \(anonymized.context.transcript)
-                """
-        }
+        if dryRun { return dryRunReport(anonymized, question: masked) }
         let answer = try ConversationAnalyzer(provider: llm)
             .answer(question: masked.text, about: anonymized.context)
         return anonymized.restore(answer)
+    }
+
+    private func dryRunReport(_ anonymized: ConversationAnonymizer.Result, question: MaskedQuestion) -> String {
+        let used = anonymized.used.union(question.used)
+        let found = anonymized.subjects.filter { used.contains($0.pseudonym) }
+        let missing = anonymized.subjects.filter { !used.contains($0.pseudonym) }
+        let mapping = anonymized.mapping.filter { item in !missing.contains { $0.pseudonym == item.pseudonym } }
+        let sections: [(title: String, lines: [String])] = [
+            (
+                "Mapping (real names; never sent)",
+                mapping.map { "\($0.pseudonym) = \($0.originals.joined(separator: ", "))" }
+            ),
+            ("Sent in the clear", found.filter(\.subject.keep).map(\.subject.name)),
+            (
+                "Not found in this selection",
+                missing.map { $0.subject.identifiers.joined(separator: ", ") }
+            ),
+            ("Masked question", [question.text]),
+            ("Masked transcript", [anonymized.context.transcript]),
+        ]
+        return sections.filter { !$0.lines.isEmpty }
+            .map { "\($0.title):\n\($0.lines.joined(separator: "\n"))" }
+            .joined(separator: "\n\n")
     }
 }

@@ -6,10 +6,15 @@ public enum ConversationAnonymizer {
     public struct Result {
         /// The masked transcript.
         public let context: ConversationContext
-        /// Every pseudonym with the identifiers it stands for.
-        public let mapping: [(alias: String, originals: [String])]
+        /// Every pseudonym with the identifiers it stands for. Kept subjects are not listed: their
+        /// name is sent, so there is nothing to restore.
+        public let mapping: [(pseudonym: String, originals: [String])]
+        /// Every subject with what replaces its identifiers: a pseudonym, or its name if kept.
+        let subjects: [(subject: AnalysisSubject, pseudonym: String)]
+        /// The replacements that occur in the masked transcript.
+        let used: Set<String>
         private let masker: Masker
-        private let aliasExpression: NSRegularExpression?
+        private let pseudonymExpression: NSRegularExpression?
         private let originals: [String: String]
 
         /// Masks a question with the transcript's mapping. Part of a name also resolves, when it
@@ -20,7 +25,7 @@ public enum ConversationAnonymizer {
 
         /// Puts the original names back into an answer.
         public func restore(_ answer: String) -> String {
-            Masker.substitute(in: [TextPiece(original: answer)], with: aliasExpression) {
+            Masker.substitute(in: [TextPiece(original: answer)], with: pseudonymExpression) {
                 originals[LabelText.key($0)]
             }.map(\.masked).joined()
         }
@@ -31,61 +36,84 @@ public enum ConversationAnonymizer {
         }
 
         fileprivate init(
-            context: ConversationContext, mapping: [(alias: String, originals: [String])], masker: Masker
+            context: ConversationContext, mapping: [(pseudonym: String, originals: [String])],
+            subjects: [(subject: AnalysisSubject, pseudonym: String)], used: Set<String>, masker: Masker
         ) {
             self.context = context
             self.mapping = mapping
+            self.subjects = subjects
+            self.used = used
             self.masker = masker
-            aliasExpression = Masker.expression(for: mapping.map(\.alias))
+            pseudonymExpression = Masker.expression(for: mapping.map(\.pseudonym))
             originals = Dictionary(
-                mapping.map { (LabelText.key($0.alias), $0.originals[0]) }, uniquingKeysWith: { first, _ in first })
+                mapping.map { (LabelText.key($0.pseudonym), $0.originals[0]) }, uniquingKeysWith: { first, _ in first })
         }
     }
 
     /// - Parameter partialNames: whether part of a sender label can stand for it in a question.
-    ///   Turn it off when senders are not people. Subjects always allow it.
+    ///   Turn it off when senders are not people. Subjects that are people always allow it.
     public static func anonymize(
         _ source: ConversationContext, subjects: [AnalysisSubject] = [], partialNames: Bool = true
     ) -> Result {
+        let named = withPseudonyms(subjects)
         var conversations: [String: String] = [:]
         var participants: [String: String] = [:]
-        var conversationMapping: [(alias: String, originals: [String])] = []
-        var participantMapping: [(alias: String, originals: [String])] = []
-        let subjectMapping = subjects.enumerated().map {
-            (alias: "Person \($0.offset + 1)", originals: $0.element.identifiers)
+        var conversationMapping: [(pseudonym: String, originals: [String])] = []
+        var participantMapping: [(pseudonym: String, originals: [String])] = []
+        // People can be meant by part of their name. An entity cannot, or "Project" would stand for
+        // "Project Falcon", unless it is a sender and so competes with the other senders' names.
+        var people = named.filter { $0.subject.kind == .person }.flatMap { item in
+            item.subject.identifiers.map { (label: $0, pseudonym: item.pseudonym, name: item.subject.name) }
         }
         for entry in source.entries {
             if conversations[entry.conversation] == nil {
-                let alias = "Conversation \(conversationMapping.count + 1)"
-                conversations[entry.conversation] = alias
-                conversationMapping.append((alias, [entry.conversation]))
+                // The title of a one-to-one chat is a person's name, and stays "Conversation N".
+                if let owner = named.first(where: {
+                    ($0.subject.keep || $0.subject.kind == .entity) && $0.subject.isIdentified(by: entry.conversation)
+                }) {
+                    conversations[entry.conversation] = owner.pseudonym
+                } else {
+                    let pseudonym = "Conversation \(conversationMapping.count + 1)"
+                    conversations[entry.conversation] = pseudonym
+                    conversationMapping.append((pseudonym, [entry.conversation]))
+                }
             }
             if participants[entry.sender] == nil {
-                if let index = subjects.firstIndex(where: { $0.isIdentified(by: entry.sender) }) {
-                    participants[entry.sender] = subjectMapping[index].alias
+                if let owner = named.first(where: { $0.subject.isIdentified(by: entry.sender) }) {
+                    participants[entry.sender] = owner.pseudonym
+                    if partialNames, owner.subject.kind == .entity {
+                        people.append((entry.sender, owner.pseudonym, owner.subject.name))
+                    }
                 } else {
-                    let alias = "Participant \(participantMapping.count + 1)"
-                    participants[entry.sender] = alias
-                    participantMapping.append((alias, [entry.sender]))
+                    let pseudonym = "Participant \(participantMapping.count + 1)"
+                    participants[entry.sender] = pseudonym
+                    participantMapping.append((pseudonym, [entry.sender]))
+                    if partialNames { people.append((entry.sender, pseudonym, entry.sender)) }
                 }
             }
         }
 
         // The first owner of a label wins: in a one-to-one chat the title is also the sender, and
         // in message text that string means the person.
-        let masker = Masker(
-            labels: (subjectMapping + participantMapping + conversationMapping).flatMap { item in
-                item.originals.map { (label: $0, alias: item.alias) }
-            },
-            people: (subjectMapping + (partialNames ? participantMapping : [])).flatMap { item in
-                item.originals.map { (label: $0, alias: item.alias, name: item.originals[0]) }
-            })
+        let subjectLabels = named.flatMap { item in
+            item.subject.identifiers.map { (label: $0, pseudonym: item.pseudonym) }
+        }
+        let otherLabels = (participantMapping + conversationMapping).flatMap { item in
+            item.originals.map { (label: $0, pseudonym: item.pseudonym) }
+        }
+        let masker = Masker(labels: subjectLabels + otherLabels, people: people)
+        var used = Set(conversations.values).union(participants.values)
         let entries = source.entries.map { entry in
-            ConversationEntry(
+            let pieces = masker.maskTranscript(entry.text)
+            used.formUnion(pieces.compactMap(\.replacement))
+            return ConversationEntry(
                 timestamp: entry.timestamp,
                 conversation: conversations[entry.conversation] ?? "Conversation",
                 sender: participants[entry.sender] ?? "Participant",
-                text: masker.maskTranscript(entry.text))
+                text: pieces.map(\.masked).joined())
+        }
+        let subjectMapping = named.filter { !$0.subject.keep }.map {
+            (pseudonym: $0.pseudonym, originals: $0.subject.identifiers)
         }
         return Result(
             context: ConversationContext(
@@ -93,7 +121,26 @@ public enum ConversationAnonymizer {
                 conversationName: "selected conversation",
                 entries: entries),
             mapping: subjectMapping + participantMapping + conversationMapping,
-            masker: masker)
+            subjects: named, used: used, masker: masker)
+    }
+
+    /// Numbers people and entities separately. A kept subject goes by its own name and uses no number.
+    private static func withPseudonyms(
+        _ subjects: [AnalysisSubject]
+    ) -> [(subject: AnalysisSubject, pseudonym: String)] {
+        var people = 0
+        var entities = 0
+        return subjects.map { subject in
+            if subject.keep { return (subject, subject.name) }
+            switch subject.kind {
+            case .person:
+                people += 1
+                return (subject, "Person \(people)")
+            case .entity:
+                entities += 1
+                return (subject, "Entity \(entities)")
+            }
+        }
     }
 }
 
@@ -111,6 +158,9 @@ struct MaskedQuestion {
     let lowercasedNames: [String]
 
     var text: String { pieces.map(\.masked).joined() }
+
+    /// The replacements that occur in the question.
+    var used: Set<String> { Set(pieces.compactMap(\.replacement)) }
 
     /// Personal names recognised on-device that no pseudonym covers. Best-effort: the recogniser
     /// misses many names, especially lowercase ones.
@@ -151,27 +201,27 @@ struct MaskedQuestion {
 /// of "Person 1" cannot be taken for the start of a phone number.
 struct Masker {
     private struct Partial {
-        var people: [(alias: String, name: String)] = []
+        var people: [(pseudonym: String, name: String)] = []
     }
 
-    private let aliases: [String: String]
-    private let phones: [(number: PhoneNumber, alias: String)]
+    private let pseudonyms: [String: String]
+    private let phones: [(number: PhoneNumber, pseudonym: String)]
     private let addressExpression: NSRegularExpression?
     private let nameExpression: NSRegularExpression?
     private let partials: [String: Partial]
     private let partialExpression: NSRegularExpression?
 
-    init(labels: [(label: String, alias: String)], people: [(label: String, alias: String, name: String)]) {
-        var aliases: [String: String] = [:]
-        var phones: [(number: PhoneNumber, alias: String)] = []
+    init(labels: [(label: String, pseudonym: String)], people: [(label: String, pseudonym: String, name: String)]) {
+        var pseudonyms: [String: String] = [:]
+        var phones: [(number: PhoneNumber, pseudonym: String)] = []
         var addresses: [String] = []
         var names: [String] = []
-        for (label, alias) in labels where Self.shouldReplaceInText(label) {
+        for (label, pseudonym) in labels where Self.shouldReplaceInText(label) {
             let key = LabelText.key(label)
-            guard aliases[key] == nil else { continue }
-            aliases[key] = alias
+            guard pseudonyms[key] == nil else { continue }
+            pseudonyms[key] = pseudonym
             if let number = PhoneNumber(label) {
-                phones.append((number, alias))
+                phones.append((number, pseudonym))
             } else if Self.isAddress(label) {
                 addresses.append(label)
             } else {
@@ -186,13 +236,13 @@ struct Masker {
             for partial in Self.partialNames(of: person.label) {
                 let key = LabelText.key(partial)
                 if partials[key] == nil { partialLabels.append(partial) }
-                if partials[key]?.people.contains(where: { $0.alias == person.alias }) != true {
-                    partials[key, default: Partial()].people.append((person.alias, person.name))
+                if partials[key]?.people.contains(where: { $0.pseudonym == person.pseudonym }) != true {
+                    partials[key, default: Partial()].people.append((person.pseudonym, person.name))
                 }
             }
         }
 
-        self.aliases = aliases
+        self.pseudonyms = pseudonyms
         self.phones = phones
         self.partials = partials
         addressExpression = Self.expression(
@@ -201,8 +251,8 @@ struct Masker {
         partialExpression = Self.expression(for: partialLabels)
     }
 
-    func maskTranscript(_ text: String) -> String {
-        redactPhones(in: maskLabels(in: text)).map(\.masked).joined()
+    func maskTranscript(_ text: String) -> [TextPiece] {
+        redactPhones(in: maskLabels(in: text))
     }
 
     func maskQuestion(_ question: String) throws -> (pieces: [TextPiece], lowercased: [String]) {
@@ -219,7 +269,7 @@ struct Masker {
                 ambiguity = .message(
                     "'\(match)' in the question matches several people:\n\(matches)\nUse a full name.")
             }
-            return people[0].alias
+            return people[0].pseudonym
         }
         if let ambiguity { throw ambiguity }
         return (redactPhones(in: pieces), lowercased)
@@ -229,11 +279,11 @@ struct Masker {
     /// are. Names go after them, so that a name never matches inside an email address.
     private func maskLabels(in text: String) -> [TextPiece] {
         var pieces = [TextPiece(original: text.precomposedStringWithCanonicalMapping)]
-        pieces = Self.substitute(in: pieces, with: addressExpression) { aliases[LabelText.key($0)] ?? "<EMAIL>" }
+        pieces = Self.substitute(in: pieces, with: addressExpression) { pseudonyms[LabelText.key($0)] ?? "<EMAIL>" }
         if !phones.isEmpty { pieces = Self.substitute(in: pieces, finding: knownPhones) }
         pieces = Self.substitute(in: pieces, with: Self.emailExpression) { _ in "<EMAIL>" }
         pieces = Self.substitute(in: pieces, with: Self.urlExpression) { _ in "<URL>" }
-        return Self.substitute(in: pieces, with: nameExpression) { aliases[LabelText.key($0)] ?? "<NAME>" }
+        return Self.substitute(in: pieces, with: nameExpression) { pseudonyms[LabelText.key($0)] ?? "<NAME>" }
     }
 
     // MARK: - Labels
@@ -377,9 +427,9 @@ struct Masker {
                 // A phone number has at most 15 digits, and so at most 15 groups.
                 for end in (start..<min(groups.count, start + 15)).reversed() {
                     let range = groups[start].lowerBound..<groups[end].upperBound
-                    if let number = PhoneNumber(String(text[range])), let alias = owner(of: number, isOneGroup: start == end)
+                    if let number = PhoneNumber(String(text[range])), let pseudonym = owner(of: number, isOneGroup: start == end)
                     {
-                        found.append((range, alias))
+                        found.append((range, pseudonym))
                         next = end + 1
                         break
                     }
@@ -391,11 +441,11 @@ struct Masker {
     }
 
     private func owner(of number: PhoneNumber, isOneGroup: Bool) -> String? {
-        if let exact = phones.first(where: { $0.number.isIdentical(to: number) }) { return exact.alias }
+        if let exact = phones.first(where: { $0.number.isIdentical(to: number) }) { return exact.pseudonym }
         // In "31 333 123 4567" the 31 may be the end of a date, so leave it out of the match.
         let matches = Set(phones.filter {
             $0.number.matches(number) && (isOneGroup || !number.hasUnmarkedPrefix(over: $0.number))
-        }.map(\.alias))
+        }.map(\.pseudonym))
         return matches.count == 1 ? matches.first : nil
     }
 

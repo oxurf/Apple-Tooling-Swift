@@ -103,8 +103,8 @@ whatsapp-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first] [--media 
 whatsapp-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 whatsapp-utils stats   [SELECTION]
 whatsapp-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
-whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] [-q|--question QUESTION]
-whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] QUESTION  # legacy form
+whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH] [--dry-run] [-q|--question QUESTION]
+whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH] [--dry-run] QUESTION  # legacy form
 
 SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -127,6 +127,7 @@ SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DAT
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
 | `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5.4-mini`). |
 | `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
+| `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. See [Subjects file](#subjects-file). |
 | `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
@@ -151,11 +152,11 @@ unset OPENAI_API_KEY
 The silent prompt keeps the key out of shell history and does not echo it while you type. The key is
 read from `OPENAI_API_KEY`; it is never stored in the package or passed as a CLI argument. Unset the
 variable when finished. Before sending, `analyse` replaces chat titles and participant labels with
-stable aliases
+stable pseudonyms
 (`Conversation 1`, `Participant 1`) and replaces occurrences of those labels, email addresses, phone
 numbers and URLs in message text and in the question with placeholders. Dates remain so the model can answer questions
-about timing. The alias mapping stays in memory for the duration of the command, and matching
-conversation and participant aliases in the answer are restored locally before printing. Redacted
+about timing. The pseudonym mapping stays in memory for the duration of the command, and matching
+conversation and participant pseudonyms in the answer are restored locally before printing. Redacted
 email, phone and URL placeholders remain placeholders in the answer. Attachments without text are
 not included. This reduces direct identifiers, but it is not a guarantee of anonymity: message
 content may still identify people through context or details the basic recognizers do not catch.
@@ -178,8 +179,8 @@ Phone numbers match by their digits, with or without the country code. The perso
 in the chat, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
 subjects cannot share one.
 
-`Name` is the real name and is never sent: the LLM only sees `Person 1`, `Person 2` and so on, in the
-order of the `--subject` options. For example, with
+`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) keeps it: the LLM
+only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For example, with
 `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 
 | Stage | Text |
@@ -204,6 +205,42 @@ so check with `--dry-run` when it matters.
 The command uses a provider-neutral `ConversationContext` and
 `ConversationAnalysisProvider` interface. `AnalysisProviderRegistry` currently creates the OpenAI
 adapter, leaving other providers and message sources to implement the same small interface.
+
+### Subjects file
+
+`--subjects-file PATH` reads the people and entities to mask from a JSON file, so that one list can serve
+`mail-utils`, `messages-utils`, `whatsapp-utils` and `pdf-utils`. It is used only when you pass it.
+
+```json
+[
+  {"name": "Ana López", "aliases": ["Ana", "+34600111222", "ana@example.com"], "role": "my landlord"},
+  {"name": "Project Falcon", "aliases": ["Falcon"], "type": "entity"},
+  {"name": "Acme Ltd", "aliases": ["Acme"], "type": "entity", "keep": true}
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Required. Shown in the answer. Sent only if `keep` is true. |
+| `aliases` | Other identifiers, as in `--subject`, but commas are allowed. |
+| `type` | `person` (default) becomes `Person N`; `entity` becomes `Entity N`. |
+| `role` | Who the subject is to you. Checked but not used or sent yet. |
+| `keep` | `true` sends `name` in the clear and replaces every alias with it. Default `false`. |
+
+- An entity matches only in full: "Project" does not stand for "Project Falcon".
+  The exception is an entity that is also a sender, which then counts like any other sender.
+- `--subject` adds to the file. With the `name` of a file entry, it adds aliases to that entry.
+- Unknown keys, wrong types and empty names or aliases are errors.
+- With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
+  under "Not found in this selection", which also reveals typos.
+
+The file identifies everyone in it. Store it outside any repository and make it readable only by you:
+
+```sh
+chmod 600 ~/Private/people.json
+whatsapp-utils analyse --party "Ana" --subjects-file ~/Private/people.json --dry-run \
+  -q 'What did Ana say about Falcon?'
+```
 
 ## Shared CLI with messages-utils
 

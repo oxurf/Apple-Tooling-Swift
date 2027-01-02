@@ -15,8 +15,8 @@ be built, installed, archived, and released independently.
 
 `Shared/AnalysisKit` is the shared local Swift package for conversation context, provider selection,
 anonymisation and LLM adapters. `whatsapp-utils`, `messages-utils`, `mail-utils` and `pdf-utils` use it for
-their `analyse` commands. All four mask the question as well as the transcript, and accept `--subject` to
-control pseudonyms and `--dry-run` to see what would be sent.
+their `analyse` commands. All four mask the question as well as the transcript, and accept `--subject` and
+`--subjects-file` to control pseudonyms and `--dry-run` to see what would be sent.
 
 ## Requirements
 

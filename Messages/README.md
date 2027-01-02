@@ -99,8 +99,8 @@ messages-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first]
 messages-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 messages-utils stats   [SELECTION]
 messages-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
-messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] [-q|--question QUESTION]
-messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] QUESTION  # legacy form
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH] [--dry-run] [-q|--question QUESTION]
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH] [--dry-run] QUESTION  # legacy form
 
 SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -120,6 +120,7 @@ SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--u
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
 | `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5.4-mini`). |
 | `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
+| `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. See [Subjects file](#subjects-file). |
 | `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
@@ -338,7 +339,7 @@ finished. Before sending, `AnalysisKit` pseudonymises conversation and participa
 replaces matching labels, emails, phone numbers and URLs in message text and in the question. Oversized selections are
 split into bounded requests, summarized, then used for a final answer; this can make several API
 calls and increase runtime and usage. Narrow the selection with `--from`, `--to` or `--party` to
-reduce the amount sent. The aliases in the answer are restored locally;
+reduce the amount sent. The pseudonyms in the answer are restored locally;
 email, phone and URL placeholders remain redacted. Dates remain available. This reduces direct
 identifiers but cannot guarantee anonymity, because content and context can still identify people.
 Attachments without text are not included.
@@ -357,8 +358,8 @@ Phone numbers match by their digits, with or without the country code. The perso
 in the conversation, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
 subjects cannot share one.
 
-`Name` is the real name and is never sent: the LLM only sees `Person 1`, `Person 2` and so on, in the
-order of the `--subject` options. For example, with
+`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) keeps it: the LLM
+only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For example, with
 `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 
 | Stage | Text |
@@ -380,7 +381,44 @@ If the question contains a personal name that nothing masks, a warning goes to s
 still sent. Detection is on-device and best-effort: it misses many names, especially lowercase ones,
 so check with `--dry-run` when it matters.
 
-Messages labels people by number or email address, so `--subject` is how to ask about them by name.
+Messages labels people by number or email address, so `--subject` or a subjects file is how to ask
+about them by name.
+
+### Subjects file
+
+`--subjects-file PATH` reads the people and entities to mask from a JSON file, so that one list can serve
+`mail-utils`, `messages-utils`, `whatsapp-utils` and `pdf-utils`. It is used only when you pass it.
+
+```json
+[
+  {"name": "Ana López", "aliases": ["Ana", "+34600111222", "ana@example.com"], "role": "my landlord"},
+  {"name": "Project Falcon", "aliases": ["Falcon"], "type": "entity"},
+  {"name": "Acme Ltd", "aliases": ["Acme"], "type": "entity", "keep": true}
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Required. Shown in the answer. Sent only if `keep` is true. |
+| `aliases` | Other identifiers, as in `--subject`, but commas are allowed. |
+| `type` | `person` (default) becomes `Person N`; `entity` becomes `Entity N`. |
+| `role` | Who the subject is to you. Checked but not used or sent yet. |
+| `keep` | `true` sends `name` in the clear and replaces every alias with it. Default `false`. |
+
+- An entity matches only in full: "Project" does not stand for "Project Falcon".
+  The exception is an entity that is also a sender, which then counts like any other sender.
+- `--subject` adds to the file. With the `name` of a file entry, it adds aliases to that entry.
+- Unknown keys, wrong types and empty names or aliases are errors.
+- With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
+  under "Not found in this selection", which also reveals typos.
+
+The file identifies everyone in it. Store it outside any repository and make it readable only by you:
+
+```sh
+chmod 600 ~/Private/people.json
+messages-utils analyse --party "+39 333 123 4567" --subjects-file ~/Private/people.json --dry-run \
+  -q 'What did Ana say about Falcon?'
+```
 
 ## Time zones
 

@@ -151,9 +151,10 @@ final class AnalyseCommandTests: XCTestCase {
         let command = try AnalyseCommand.parse([
             "--path", "a", "-q", "why?", "--dry-run", "--subject", "Ana López=Ana", "--subject", "Bob=Rob,Bobby",
         ])
-        XCTAssertEqual(command.subjects, ["Ana López=Ana", "Bob=Rob,Bobby"])
-        XCTAssertTrue(command.dryRun)
+        XCTAssertEqual(command.pseudonyms.subjects, ["Ana López=Ana", "Bob=Rob,Bobby"])
+        XCTAssertTrue(command.pseudonyms.dryRun)
         XCTAssertThrowsError(try AnalyseCommand.parse(["--path", "a", "-q", "why?", "--subject", "=Ana"]))
+        XCTAssertThrowsError(try AnalyseCommand.parse(["--path", "a", "-q", "why?", "--subjects-file", "/nonexistent.json"]))
     }
 
     func testPathRepeats() throws {
