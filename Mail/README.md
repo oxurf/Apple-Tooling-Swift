@@ -115,8 +115,8 @@ mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
 mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] [-q|--question QUESTION]
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] QUESTION  # legacy form
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--dry-run] [-q|--question QUESTION]
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--dry-run] QUESTION  # legacy form
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
@@ -151,7 +151,7 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | `--provider` | LLM provider. Currently `openai`. |
 | `--model` | Model name. Default: `gpt-5.4-mini`. |
 | `--subject 'Name=alias,alias'` | Give all of a person's identifiers one pseudonym. Repeatable. |
-| `--subjects-file <path>` | JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
+| `--subjects-file <path>` | JSON files of people and entities to mask or keep. Takes several, such as `./*.json`. Repeatable. See [Subjects file](#subjects-file). |
 | `--redact <term>` | Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
 | `--keep <name>` | Send a name in the clear in this run. Repeatable. |
 | `--dry-run` | Print the mapping, notes, masked question and masked transcript. No API call or key. |
@@ -415,7 +415,11 @@ on-device and best-effort: it misses many names, especially lowercase ones, so c
 
 - An entity matches only in full: "Project" does not stand for "Project Falcon".
   The exception is an entity that is also a sender, which then counts like any other sender.
-- Repeat `--subjects-file` to combine several files. Listing a subject in two of them is an error.
+- To combine several files, list them after `--subjects-file`, use a wildcard without quotes
+  (`--subjects-file ~/Private/*.json`), or repeat the option. Every matching file must be a subjects file,
+  and listing a subject in two of them is an error.
+- `--subjects-file` takes everything up to the next option, so ask with `--question`. A question without it,
+  right after the file names, would be read as another file and stop the command.
 - `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
 - Numbers follow the order of the files, then `--subject`, then `--redact`. They can change between runs.
 - Unknown keys, wrong types and empty names or aliases are errors.

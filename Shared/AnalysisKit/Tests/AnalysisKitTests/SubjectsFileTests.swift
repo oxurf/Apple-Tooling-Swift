@@ -1,3 +1,4 @@
+import ArgumentParser
 import XCTest
 
 @testable import AnalysisKit
@@ -154,6 +155,37 @@ final class SeveralSubjectsFilesTests: XCTestCase {
                         try AnalysisSubject(name: "Ana"), try AnalysisSubject(name: "Falcon", kind: .entity),
                         try AnalysisSubject(name: "Bob", aliases: ["B"]), try AnalysisSubject(name: "Zoe"),
                     ])
+            }
+        }
+    }
+
+    /// The messaging and mail commands also accept the question as a positional argument.
+    private struct Command: ParsableCommand {
+        @Argument var question: String?
+        @Option(name: .shortAndLong) var query: String?
+        @OptionGroup var pseudonyms: PseudonymOptions
+    }
+
+    func testAShellWildcardGivesSeveralFilesToOneOption() throws {
+        try withFile(#"[{"name": "Ana"}]"#) { first in
+            try withFile(#"[{"name": "Bob"}]"#) { second in
+                let (a, b) = (first.path, second.path)
+                for arguments in [
+                    ["--subjects-file", a, b, "-q", "why?"], ["-q", "why?", "--subjects-file", a, b],
+                    ["-q", "why?", "--subjects-file", a, "--dry-run", "--subjects-file", b],
+                    ["-q", "why?", "--subjects-file=\(a)", b],
+                ] {
+                    let command = try Command.parse(arguments)
+                    XCTAssertEqual(command.query, "why?")
+                    XCTAssertNil(command.question)
+                    XCTAssertEqual(try command.pseudonyms.resolvedSubjects().map(\.name), ["Ana", "Bob"])
+                }
+
+                XCTAssertEqual(try Command.parse(["why?", "--subjects-file", a, b]).question, "why?")
+                XCTAssertEqual(try Command.parse(["--subjects-file", a, b, "--dry-run", "why?"]).question, "why?")
+                // Taken for a file, which must fail instead of running without a question.
+                XCTAssertThrowsError(try Command.parse(["--subjects-file", a, b, "why?"]))
+                XCTAssertThrowsError(try Command.parse(["--subjects-file"]))
             }
         }
     }

@@ -11,8 +11,10 @@ public struct PseudonymOptions: ParsableArguments {
 
     @Option(
         name: .customLong("subjects-file"),
+        // The shell turns `--subjects-file ./*.json` into one option with several values.
+        parsing: .upToNextOption,
         help: ArgumentHelp(
-            "JSON file of people and entities to mask, or to send in the clear. Repeatable. Combines with --subject.",
+            "JSON files of people and entities to mask, or to send in the clear. Takes several, such as ./*.json, up to the next option. Repeatable. Combines with --subject.",
             valueName: "path"))
     public var subjectsFiles: [String] = []
 

@@ -29,7 +29,7 @@ swift test
 
 ```
 pdf-utils topics  --path PATH [--path PATH]... [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] -q|--question QUESTION
+pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--dry-run] -q|--question QUESTION
 ```
 
 | Option | Meaning |
@@ -41,7 +41,7 @@ pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODE
 | `-q`, `--question` | `analyse`: the question. |
 | `--provider`, `--model` | `analyse`: defaults are `openai` and `gpt-5.4-mini`. |
 | `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
-| `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
+| `--subjects-file PATH` | `analyse`: JSON files of people and entities to mask or keep. Takes several, such as `./*.json`. Repeatable. See [Subjects file](#subjects-file). |
 | `--redact TERM` | `analyse`: Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
 | `--keep NAME` | `analyse`: Send a name in the clear in this run. Repeatable. |
 | `--dry-run` | `analyse`: Print the mapping, notes, masked question and masked transcript. No API call or key. |
@@ -144,7 +144,9 @@ on-device and best-effort: it misses many names, especially lowercase ones, so c
 | `keep` | `true` sends `name` in the clear and replaces every alias with it. Default `false`. |
 
 - An entity matches only in full: "Project" does not stand for "Project Falcon".
-- Repeat `--subjects-file` to combine several files. Listing a subject in two of them is an error.
+- To combine several files, list them after `--subjects-file`, use a wildcard without quotes
+  (`--subjects-file ~/Private/*.json`), or repeat the option. Every matching file must be a subjects file,
+  and listing a subject in two of them is an error.
 - `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
 - Numbers follow the order of the files, then `--subject`, then `--redact`. They can change between runs.
 - Unknown keys, wrong types and empty names or aliases are errors.
