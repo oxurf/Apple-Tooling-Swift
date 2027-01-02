@@ -29,7 +29,7 @@ swift test
 
 ```
 pdf-utils topics  --path PATH [--path PATH]... [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] -q|--question QUESTION
+pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] -q|--question QUESTION
 ```
 
 | Option | Meaning |
@@ -42,6 +42,8 @@ pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODE
 | `--provider`, `--model` | `analyse`: defaults are `openai` and `gpt-5.4-mini`. |
 | `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
 | `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
+| `--redact TERM` | `analyse`: Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
+| `--keep NAME` | `analyse`: Send a name in the clear in this run. Repeatable. |
 | `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
 
 ## Which files are read
@@ -95,9 +97,9 @@ Phone numbers match by their digits, with or without the country code. The perso
 mentioned in every PDF, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
 subjects cannot share one.
 
-`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) keeps it: the LLM
-only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For example, with
-`--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
+`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) or `--keep` says
+so: the LLM only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For
+example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 
 | Stage | Text |
 |---|---|
@@ -115,8 +117,9 @@ pdf-utils analyse --path ~/Documents/contracts --dry-run \
 ```
 
 If the question contains a personal name that nothing masks, a warning goes to stderr. The name is
-still sent. Detection is on-device and best-effort: it misses many names, especially lowercase ones,
-so check with `--dry-run` when it matters.
+still sent. Mask it with `--subject`, or use `--keep` to send it without the warning. Detection is
+on-device and best-effort: it misses many names, especially lowercase ones, so check with
+`--dry-run` when it matters.
 
 ### Subjects file
 
@@ -154,10 +157,28 @@ pdf-utils analyse --path ~/Documents/contracts --subjects-file ~/Private/people.
   -q 'What did Ana say about Falcon?'
 ```
 
+### Overrides for one run
+
+| Option | Effect |
+|---|---|
+| `--redact TERM` | Masks a term as `Entity N` and restores it in the answer. If it identifies a kept subject, that subject is masked in this run. If a subject already masks it, nothing changes. |
+| `--keep NAME` | Sends a name in the clear. If a subject has that name, it is kept in this run, and its aliases are replaced by the name. |
+
+```sh
+pdf-utils analyse --path ~/Documents/contracts --subjects-file ~/Private/people.json \
+  --redact 'Via Roma 12' --keep 'Project Falcon' --dry-run -q 'What did Ana say about Falcon?'
+```
+
+- Both are repeatable and take one term each. They match whole words and ignore case, so "Falcon" does
+  not cover "Falcons".
+- `--keep` needs the full name. With a subject's alias it stops and tells you the name to use.
+- Redacting a term that is part of a name sent in the clear is an error. So is "Me" in either option.
+
 ## Privacy and limitations
 
 - Names, postal addresses and other details **inside** the documents are sent to the provider as
-  they are, except for those listed with `--subject` or in a subjects file.
+  they are, except for those listed with `--subject`, `--redact` or in a
+  subjects file.
 - Dates, year ranges and common amount formats are sent as they are. Other long numbers, such as
   invoice numbers, can still be replaced with `<PHONE>`.
 - Running headers and footers repeat on every page and can show up as topics; use `--ignore`.

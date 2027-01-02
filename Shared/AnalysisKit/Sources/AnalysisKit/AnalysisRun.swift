@@ -40,7 +40,7 @@ public struct AnalysisRun {
         let sent = dryRun ? "would be sent" : "is sent"
         let unmapped = masked.unmappedNames()
         for name in unmapped {
-            warn("'\(name)' in the question looks like a personal name and \(sent) as it is. Use --subject '\(name)' to mask it.")
+            warn("'\(name)' in the question looks like a personal name and \(sent) as it is. Use --subject '\(name)' to mask it, or --keep '\(name)' to send it without this warning.")
         }
         for name in masked.lowercasedNames where !unmapped.contains(name) {
             warn("'\(name)' in the question is part of a known name but is lowercase, so it \(sent) as it is. Capitalise it if you mean the person.")

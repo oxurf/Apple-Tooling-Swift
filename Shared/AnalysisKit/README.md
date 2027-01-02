@@ -37,7 +37,7 @@ With `dryRun: true` the output is the mapping, the names sent in the clear, the 
 found, the masked question and the masked transcript, and nothing is sent. Pass `partialNames: false` when senders are not people, as `pdf-utils` does for file
 names.
 
-Commands take `--subject`, `--subjects-file` and `--dry-run` from `PseudonymOptions`:
+Commands take `--subject`, `--subjects-file`, `--redact`, `--keep` and `--dry-run` from `PseudonymOptions`:
 
 ```swift
 @OptionGroup var pseudonyms: PseudonymOptions

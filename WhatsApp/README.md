@@ -103,8 +103,8 @@ whatsapp-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first] [--media 
 whatsapp-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 whatsapp-utils stats   [SELECTION]
 whatsapp-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
-whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] [-q|--question QUESTION]
-whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] QUESTION  # legacy form
+whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] [-q|--question QUESTION]
+whatsapp-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] QUESTION  # legacy form
 
 SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -128,6 +128,8 @@ SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DAT
 | `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5.4-mini`). |
 | `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
 | `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
+| `--redact TERM` | `analyse`: Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
+| `--keep NAME` | `analyse`: Send a name in the clear in this run. Repeatable. |
 | `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
@@ -179,9 +181,9 @@ Phone numbers match by their digits, with or without the country code. The perso
 in the chat, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
 subjects cannot share one.
 
-`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) keeps it: the LLM
-only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For example, with
-`--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
+`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) or `--keep` says
+so: the LLM only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For
+example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 
 | Stage | Text |
 |---|---|
@@ -199,8 +201,9 @@ whatsapp-utils analyse --party "Ana" --dry-run \
 ```
 
 If the question contains a personal name that nothing masks, a warning goes to stderr. The name is
-still sent. Detection is on-device and best-effort: it misses many names, especially lowercase ones,
-so check with `--dry-run` when it matters.
+still sent. Mask it with `--subject`, or use `--keep` to send it without the warning. Detection is
+on-device and best-effort: it misses many names, especially lowercase ones, so check with
+`--dry-run` when it matters.
 
 The command uses a provider-neutral `ConversationContext` and
 `ConversationAnalysisProvider` interface. `AnalysisProviderRegistry` currently creates the OpenAI
@@ -242,6 +245,23 @@ chmod 600 ~/Private/people.json
 whatsapp-utils analyse --party "Ana" --subjects-file ~/Private/people.json --dry-run \
   -q 'What did Ana say about Falcon?'
 ```
+
+### Overrides for one run
+
+| Option | Effect |
+|---|---|
+| `--redact TERM` | Masks a term as `Entity N` and restores it in the answer. If it identifies a kept subject, that subject is masked in this run. If a subject already masks it, nothing changes. |
+| `--keep NAME` | Sends a name in the clear. If a subject has that name, it is kept in this run, and its aliases are replaced by the name. |
+
+```sh
+whatsapp-utils analyse --party "Ana" --subjects-file ~/Private/people.json \
+  --redact 'Via Roma 12' --keep 'Project Falcon' --dry-run -q 'What did Ana say about Falcon?'
+```
+
+- Both are repeatable and take one term each. They match whole words and ignore case, so "Falcon" does
+  not cover "Falcons".
+- `--keep` needs the full name. With a subject's alias it stops and tells you the name to use.
+- Redacting a term that is part of a name sent in the clear is an error. So is "Me" in either option.
 
 ## Shared CLI with messages-utils
 

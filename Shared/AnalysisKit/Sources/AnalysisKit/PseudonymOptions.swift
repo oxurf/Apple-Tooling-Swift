@@ -16,6 +16,16 @@ public struct PseudonymOptions: ParsableArguments {
             valueName: "path"))
     public var subjectsFiles: [String] = []
 
+    @Option(
+        help: ArgumentHelp(
+            "Mask this term in this run, even if a subjects file keeps it. Repeatable.", valueName: "term"))
+    public var redact: [String] = []
+
+    @Option(
+        help: ArgumentHelp(
+            "Send this name in the clear in this run. Repeatable.", valueName: "name"))
+    public var keep: [String] = []
+
     @Flag(help: "Print the mapping (with real names), masked question and masked transcript. Sends nothing and needs no API key.")
     public var dryRun = false
 
@@ -26,10 +36,10 @@ public struct PseudonymOptions: ParsableArguments {
         _ = try resolvedSubjects()
     }
 
-    /// The subjects of the files in order, then those of `--subject`.
+    /// The subjects of the files in order, then those of `--subject`, `--redact` and `--keep`.
     public func resolvedSubjects() throws -> [AnalysisSubject] {
         try AnalysisSubject.merge(
             file: SubjectsFile.load(paths: subjectsFiles),
-            subjects: AnalysisSubject.parse(subjects))
+            subjects: AnalysisSubject.parse(subjects), redact: redact, keep: keep)
     }
 }

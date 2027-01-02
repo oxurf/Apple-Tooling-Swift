@@ -172,6 +172,108 @@ final class SeveralSubjectsFilesTests: XCTestCase {
     }
 }
 
+final class OverrideTests: XCTestCase {
+    private func file() throws -> [AnalysisSubject] {
+        [
+            try AnalysisSubject(name: "Ana López", aliases: ["Ana", "ana@example.com", "+39 333 123 4567"]),
+            try AnalysisSubject(name: "Acme Ltd", aliases: ["Acme"], kind: .entity, keep: true),
+        ]
+    }
+
+    private func merge(redact: [String] = [], keep: [String] = []) throws -> [AnalysisSubject] {
+        try AnalysisSubject.merge(file: file(), subjects: [], redact: redact, keep: keep)
+    }
+
+    func testRedactAddsAnEntityOrTurnsKeepOff() throws {
+        XCTAssertEqual(
+            try merge(redact: [" Via Roma 12 ", "via roma  12"]), try file() + [AnalysisSubject(name: "Via Roma 12", kind: .entity)])
+        for term in ["acme ltd", "Acme"] {
+            let merged = try merge(redact: [term])
+            XCTAssertEqual(merged.map(\.name), ["Ana López", "Acme Ltd"])
+            XCTAssertEqual(merged.map(\.keep), [false, false])
+        }
+        // Already masked by a subject.
+        XCTAssertEqual(try merge(redact: ["Ana", "333 123 4567"]), try file())
+    }
+
+    func testKeepTurnsASubjectOnOrSendsTheName() throws {
+        XCTAssertEqual(try merge(keep: ["ana lópez"]).map(\.keep), [true, true])
+        XCTAssertEqual(
+            try merge(keep: ["Initech"]), try file() + [AnalysisSubject(name: "Initech", kind: .entity, keep: true)])
+    }
+
+    func testKeepWithAnAliasNamesTheSubject() {
+        for alias in ["Ana", "ana@example.com", "333 123 4567"] {
+            XCTAssertThrowsError(try merge(keep: [alias]), alias) { error in
+                XCTAssertTrue(error.localizedDescription.contains("--keep 'Ana López'"), error.localizedDescription)
+            }
+        }
+    }
+
+    func testContradictionsAreErrors() throws {
+        for (redact, keep) in [
+            ("Initech", "initech"), ("Acme Ltd", "Acme Ltd"), ("Acme", "Acme Ltd"), ("ana@example.com", "Ana López"),
+            ("Via Roma", "Hotel Via Roma"), ("333 123 9999", "+39 333 123 9999"),
+        ] {
+            XCTAssertThrowsError(try merge(redact: [redact], keep: [keep]), "\(redact) / \(keep)")
+        }
+        // Part of a name that the file keeps.
+        XCTAssertThrowsError(try merge(redact: ["Ltd"]))
+        XCTAssertNoThrow(try merge(redact: ["Lt"]))
+    }
+
+    func testRejectsMeEmptyTermsAndPseudonyms() {
+        for term in ["Me", " me ", "", " ", "Person 1"] {
+            XCTAssertThrowsError(try merge(redact: [term]), term)
+            XCTAssertThrowsError(try merge(keep: [term]), term)
+        }
+    }
+
+    func testOptionsReachTheMergeAndFailWhenParsing() throws {
+        let options = try PseudonymOptions.parse(["--redact", "Via Roma 12", "--redact", "Falcon", "--keep", "Acme, Inc"])
+        XCTAssertEqual(try options.resolvedSubjects().map(\.name), ["Via Roma 12", "Falcon", "Acme, Inc"])
+        XCTAssertThrowsError(try PseudonymOptions.parse(["--redact", "Falcon", "--keep", "falcon"]))
+    }
+
+    func testMaskingWithOverrides() throws {
+        let subjects = try merge(redact: ["Via Roma 12", "Acme"], keep: ["Ana López"])
+        let result = ConversationAnonymizer.anonymize(
+            context([("G", "ana@example.com", "via roma 12, acme, Via Roma 123")]), subjects: subjects)
+        XCTAssertEqual(
+            result.context.transcript, "Conversation 1 / Ana López: Entity 2, Entity 1, Via Roma 123")
+        XCTAssertEqual(result.restore("Entity 2 and Entity 1"), "Via Roma 12 and Acme Ltd")
+    }
+
+    func testAKeptSenderStaysAmbiguousWithAnother() throws {
+        let subjects = try AnalysisSubject.merge(file: [], subjects: [], keep: ["Ana López"])
+        let result = ConversationAnonymizer.anonymize(
+            context([("G", "Ana López", "a"), ("G", "Ana Ruiz", "b")]), subjects: subjects)
+        XCTAssertThrowsError(try result.mask("What did Ana say?"))
+    }
+
+    func testAKeptFileNameLeavesItsWordsAlone() throws {
+        let subjects = try AnalysisSubject.merge(file: [], subjects: [], keep: ["Budget 2025.pdf"])
+        let result = ConversationAnonymizer.anonymize(
+            context([("Budget 2025.pdf", "Budget 2025.pdf", "The budget")]), subjects: subjects, partialNames: false)
+        XCTAssertEqual(result.context.transcript, "Budget 2025.pdf / Budget 2025.pdf: The budget")
+    }
+
+    func testWarningSuggestsKeepWhichSilencesIt() throws {
+        for (keep, count) in [([String](), 1), (["Marco Rossi"], 0)] {
+            var warnings: [String] = []
+            _ = try AnalysisRun(
+                question: "What did Marco Rossi say?",
+                subjects: AnalysisSubject.merge(file: [], subjects: [], keep: keep),
+                provider: "openai", model: "m", dryRun: true
+            ).output(
+                for: context([("G", "Bob", "Hi")]), using: OpenAIAnalysisProvider(model: "m"),
+                warn: { warnings.append($0) })
+            XCTAssertEqual(warnings.count, count)
+            XCTAssertTrue(warnings.allSatisfy { $0.contains("--keep 'Marco Rossi'") })
+        }
+    }
+}
+
 final class EntityAndKeepTests: XCTestCase {
     private func anonymize(
         _ messages: [Message], _ subjects: [AnalysisSubject], partialNames: Bool = true

@@ -9,7 +9,8 @@ struct AnalyseCommand: ParsableCommand {
         discussion: """
             Requires OPENAI_API_KEY, except with --dry-run. The text of every selected PDF is sent, with \
             file names, email addresses, phone numbers and URLs replaced by placeholders. \
-            Other names inside the documents are sent as they are, unless --subject or --subjects-file lists them.
+            Other names inside the documents are sent as they are, unless --subject, --subjects-file or \
+            --redact lists them.
             """)
 
     @OptionGroup var input: PathOptions

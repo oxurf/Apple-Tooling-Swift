@@ -115,8 +115,8 @@ mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
 mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] [-q|--question QUESTION]
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] QUESTION  # legacy form
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] [-q|--question QUESTION]
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] QUESTION  # legacy form
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
@@ -150,6 +150,8 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | `--model` | Model name. Default: `gpt-5.4-mini`. |
 | `--subject 'Name=alias,alias'` | Give all of a person's identifiers one pseudonym. Repeatable. |
 | `--subjects-file <path>` | JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
+| `--redact <term>` | Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
+| `--keep <name>` | Send a name in the clear in this run. Repeatable. |
 | `--dry-run` | Print the mapping, masked question and masked transcript. No API call or key. |
 
 ### `export` options
@@ -362,9 +364,9 @@ Phone numbers match by their digits, with or without the country code. The perso
 a sender, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
 subjects cannot share one.
 
-`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) keeps it: the LLM
-only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For example, with
-`--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
+`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) or `--keep` says
+so: the LLM only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For
+example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 
 | Stage | Text |
 |---|---|
@@ -383,8 +385,9 @@ mail-utils analyse --party alice@example.com --dry-run \
 ```
 
 If the question contains a personal name that nothing masks, a warning goes to stderr. The name is
-still sent. Detection is on-device and best-effort: it misses many names, especially lowercase ones,
-so check with `--dry-run` when it matters.
+still sent. Mask it with `--subject`, or use `--keep` to send it without the warning. Detection is
+on-device and best-effort: it misses many names, especially lowercase ones, so check with
+`--dry-run` when it matters.
 
 ### Subjects file
 
@@ -422,6 +425,23 @@ chmod 600 ~/Private/people.json
 mail-utils analyse --party alice@example.com --subjects-file ~/Private/people.json --dry-run \
   -q 'What did Ana say about Falcon?'
 ```
+
+### Overrides for one run
+
+| Option | Effect |
+|---|---|
+| `--redact TERM` | Masks a term as `Entity N` and restores it in the answer. If it identifies a kept subject, that subject is masked in this run. If a subject already masks it, nothing changes. |
+| `--keep NAME` | Sends a name in the clear. If a subject has that name, it is kept in this run, and its aliases are replaced by the name. |
+
+```sh
+mail-utils analyse --party alice@example.com --subjects-file ~/Private/people.json \
+  --redact 'Via Roma 12' --keep 'Project Falcon' --dry-run -q 'What did Ana say about Falcon?'
+```
+
+- Both are repeatable and take one term each. They match whole words and ignore case, so "Falcon" does
+  not cover "Falcons".
+- `--keep` needs the full name. With a subject's alias it stops and tells you the name to use.
+- Redacting a term that is part of a name sent in the clear is an error. So is "Me" in either option.
 
 ## Time zones
 
