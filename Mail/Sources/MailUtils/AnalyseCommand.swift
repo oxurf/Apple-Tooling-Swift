@@ -1,49 +1,33 @@
 import AnalysisKit
 import ArgumentParser
+import CLIKit
 import Foundation
 
 struct AnalyseCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "analyse",
-        abstract: "Ask an LLM a question about selected Mail threads.",
-        discussion: "Requires OPENAI_API_KEY, or ANTHROPIC_API_KEY with --provider anthropic, except with --dry-run. Uses the same thread and email filters as the other commands.")
+        abstract: "Ask an LLM a question about the selected emails.",
+        discussion: "Requires OPENAI_API_KEY, or ANTHROPIC_API_KEY with --provider anthropic, except with --dry-run. By default, every thread is included.",
+        aliases: ["analyze"])
 
     @OptionGroup var selection: SelectionOptions
     @OptionGroup var report: ReportOptions
 
-    @Argument(help: "Legacy positional form of the question. Prefer --question.")
-    var positionalQuestion: String?
-
-    @Option(name: [.customShort("q"), .customLong("question")], help: "Question to ask about the selected Mail conversations.")
-    var questionOption: String?
-
+    @OptionGroup var ask: QuestionOptions
     @OptionGroup var llm: ProviderOptions
     @OptionGroup var pseudonyms: PseudonymOptions
     @OptionGroup var limits: InputLimitOptions
 
-    mutating func validate() throws {
-        guard questionOption != nil || positionalQuestion != nil else {
-            throw ValidationError("Provide a question with --question (or as a positional argument).")
-        }
-        guard questionOption == nil || positionalQuestion == nil else {
-            throw ValidationError("Provide the question with --question or as a positional argument, not both.")
-        }
-    }
-
     func run() throws {
         if !pseudonyms.dryRun { try llm.checkCredentials() }
-        let question = questionOption ?? positionalQuestion ?? ""
         let loaded = try selection.load()
         let messages = loaded.selectedMessages
-        guard !messages.isEmpty else { throw ExportError.io("No emails match the selection.") }
+        guard !messages.isEmpty else { throw noResults("No threads match.") }
 
         Log.info("Indexing .emlx files (this can take a while on large mailboxes)…")
         let locator = EmlxLocator(index: EmlxIndex(root: loaded.location.root))
         let myAddresses = Set(report.myAddresses.map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = report.timeZone
-        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        let dates = DateFormat(timeZone: selection.dates.timeZone)
 
         var entries: [ConversationEntry] = []
         var missingBodies = 0
@@ -63,14 +47,14 @@ struct AnalyseCommand: ParsableCommand {
                 if parsed == nil { missingBodies += 1 }
                 guard !text.isEmpty else { continue }
                 entries.append(ConversationEntry(
-                    timestamp: formatter.string(from: message.date),
+                    timestamp: dates.seconds(message.date),
                     conversation: title,
                     sender: senderLabel(message, myAddresses: myAddresses),
                     text: text))
             }
         }
         guard !entries.isEmpty else {
-            throw ExportError.io("No email bodies or snippets with text match the selection.")
+            throw noResults("No emails with text match.")
         }
 
         let context = ConversationContext(
@@ -80,7 +64,7 @@ struct AnalyseCommand: ParsableCommand {
         // Without --my-address nobody is labelled as the user, and a sender could be called "Me".
         let me = report.myAddresses.isEmpty ? nil : report.me ?? "Me"
         let analysis = AnalysisRun(
-            question: question, subjects: try pseudonyms.resolvedSubjects(),
+            question: ask.question, subjects: try pseudonyms.resolvedSubjects(),
             provider: llm.provider, model: llm.model, dryRun: pseudonyms.dryRun, me: me,
             maxInputTokens: limits.maxInputTokens, chunking: !limits.noChunking)
         print(try analysis.output(for: context))

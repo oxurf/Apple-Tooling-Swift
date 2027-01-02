@@ -1,3 +1,4 @@
+import CLIKit
 import Foundation
 
 struct ExportSummary {
@@ -12,6 +13,9 @@ struct Exporter {
     let locator: EmlxLocator
     let names: [String: String]
     let formats: [OutputKind]
+    let dates: DateFormat
+    let zoneName: String
+    let newestFirst: Bool
     let verbose: Bool
 
     /// Writes one file per thread and format into a single flat folder, plus an index per format.
@@ -22,8 +26,8 @@ struct Exporter {
         try fileManager.createDirectory(at: outputDirectory, withIntermediateDirectories: true)
 
         let people = PersonFormatter(names: names)
-        let markdown = MarkdownRenderer(people: people)
-        let html = HTMLRenderer(people: people)
+        let markdown = MarkdownRenderer(people: people, dates: dates)
+        let html = HTMLRenderer(people: people, dates: dates)
 
         var summary = ExportSummary()
         var entries: [IndexEntry] = []
@@ -50,9 +54,12 @@ struct Exporter {
                 thread: thread,
                 messages: threadMessages,
                 parsed: parsedBodies,
-                participants: thread.participants(in: messages)
+                participants: thread.participants(in: messages),
+                newestFirst: newestFirst
             )
-            let base = Self.fileBase(for: thread, first: document.first)
+            let base = [
+                dates.fileStamp(document.first.date), TextTools.slug(document.first.subject), thread.id(in: messages),
+            ].joined(separator: "_")
 
             for kind in formats {
                 let text: String
@@ -86,7 +93,8 @@ struct Exporter {
             ))
         }
 
-        let info = IndexInfo(threads: summary.threads, emails: summary.emails, rangeDescription: rangeDescription)
+        let info = IndexInfo(
+            threads: summary.threads, emails: summary.emails, rangeDescription: rangeDescription, zoneName: zoneName)
         for kind in formats {
             let text: String
             switch kind {
@@ -100,11 +108,5 @@ struct Exporter {
             )
         }
         return summary
-    }
-
-    /// `<first email's UTC timestamp>_<subject slug>_<thread id>`, without extension.
-    private static func fileBase(for thread: MailThread, first: Message) -> String {
-        let id = thread.conversationID > 0 ? "thread\(thread.conversationID)" : "msg\(first.primaryRowID)"
-        return "\(DateFormat.fileStamp(first.date))_\(TextTools.slug(first.subject))_\(id)"
     }
 }

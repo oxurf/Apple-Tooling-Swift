@@ -1,238 +1,176 @@
 # Apple Tooling (Swift)
 
-Standalone Swift Package Manager command-line tools for exporting, searching or
-backing up Apple app data. Each executable has its own package manifest and can
-be built, installed, archived, and released independently.
+Command-line tools for macOS that list, export, search, analyse and back up the data of Apple apps and WhatsApp.
+They only read that data and never change it.
 
-| Tool | Package | What it does |
-| --- | --- | --- |
-| `whatsapp-utils` | [WhatsApp](./WhatsApp/README.md) | Lists and exports WhatsApp chats; message statistics, topics and LLM analysis. |
-| `messages-utils` | [Messages](./Messages/README.md) | Lists and exports Messages conversations; message statistics, topics and LLM analysis. |
-| `safari-tabs-backup` | [Safari](./Safari) | Incremental backup of Safari's tabs database. |
-| `voice-memos-utils` | [VoiceMemos](./VoiceMemos/README.md) | Finds Voice Memos by date and title; start-time statistics and histogram. |
-| `mail-utils` | [Mail](./Mail/README.md) | Lists and exports Mail conversations as Markdown or HTML; email statistics, topics and LLM analysis. |
-| `pdf-utils` | [PdfUtils](./PdfUtils/README.md) | Topics and LLM analysis for the PDFs in a folder, with OCR for scans. |
+| Tool | What it does |
+| --- | --- |
+| [`whatsapp-utils`](./WhatsApp/README.md) | WhatsApp chats and their media |
+| [`messages-utils`](./Messages/README.md) | Messages conversations (iMessage and SMS) |
+| [`mail-utils`](./Mail/README.md) | Mail threads, as Markdown or HTML |
+| [`pdf-utils`](./PdfUtils/README.md) | The text of PDFs, with OCR for scans |
+| [`voice-memos-utils`](./VoiceMemos/README.md) | Voice Memos recordings, by date and title |
+| [`safari-utils`](./Safari/README.md) | Backup of Safari's tab groups |
 
-`Shared/AnalysisKit` is the shared local Swift package for conversation context, provider selection,
-anonymisation and LLM adapters. `whatsapp-utils`, `messages-utils`, `mail-utils` and `pdf-utils` use it for
-their `analyse` commands, with OpenAI or Anthropic (`--provider`). All four mask the question as well as the transcript, and accept `--subject`,
-`--subjects-file`, `--redact` and `--keep` to control pseudonyms and `--dry-run` to see what would be sent.
-A selection is sent whole if it fits in the model's input limit, and is split otherwise; `--max-input-tokens`
-and `--no-chunking` control that.
+## Commands
 
-## Requirements
+| | whatsapp | messages | mail | pdf | voice-memos | safari |
+| --- | :-: | :-: | :-: | :-: | :-: | :-: |
+| `list`: what is there | ✓ | ✓ | ✓ | | ✓ (default) | |
+| `export`: write it to files | ✓ | ✓ | ✓ | | | |
+| [`stats`](./docs/reports.md#stats): counts per sender, day, week and month | ✓ | ✓ | ✓ | | time of day | |
+| [`topics`](./docs/reports.md#topics): most-discussed nouns, on-device | ✓ | ✓ | ✓ | ✓ | | |
+| [`analyse`](./docs/analyse.md): ask an LLM a question | ✓ | ✓ | ✓ | ✓ | | |
+| `backup`: copy it if it changed | | | | | | ✓ |
 
-- macOS
-- Swift 5.9 or newer (the Voice Memos package needs the Swift 6.0 toolchain, Xcode 16 or later)
-- Full Disk Access for the terminal or process reading the app databases
-- `rsync` for incremental Safari snapshot synchronization
+```sh
+whatsapp-utils list                                              # which chats are there?
+messages-utils export --party '+39 333 123 4567' --from 2026-01-01
+mail-utils stats --party ana@example.com --date 2026-03-02
+pdf-utils topics ~/Documents/contracts
+voice-memos-utils --search 'meeting and (budget or roadmap)'
+mail-utils analyse --party ana@example.com -q 'What deadlines did we agree on?'
+```
+
+Only `analyse` uses the network. It sends the selected text to OpenAI or Anthropic, with names masked where
+possible; `--dry-run` shows what would be sent. See [Asking an LLM](./docs/analyse.md).
 
 ## Install
 
-`install.sh` in the repository root builds every package in release mode and installs
-the executables into `~/.local/bin`: `whatsapp-utils`, `messages-utils`,
-`safari-tabs-backup`, `voice-memos-utils`, `mail-utils` and `pdf-utils`.
+You need macOS 13 or later and Swift 5.9 or later (Xcode or the Command Line Tools). The tests of `VoiceMemos` need
+Swift 6.0 (Xcode 16).
 
 ```sh
-./install.sh                  # build everything and copy the binaries to ~/.local/bin
+./install.sh                  # build everything and copy the tools to ~/.local/bin
 ./install.sh Mail VoiceMemos  # only these packages
-./install.sh --link           # symlink to the .build folders instead of copying
-./install.sh --uninstall      # remove the binaries again
+./install.sh --link           # link to the .build folders instead, so that a rebuild is picked up
+./install.sh --uninstall      # remove the tools again
 ```
+
+`./install.sh --help` lists the other options, such as `--bin-dir`.
+
+- `~/.local/bin` is not on macOS's default `PATH`. The script tells you if it is missing, with the line to add to
+  `~/.zshrc`. It also warns if another copy of a tool comes first on your `PATH`.
+- If a package fails to build, the others are still installed, and the script exits with status 1.
+
+### Full Disk Access
+
+macOS protects the data these tools read. Allow your terminal app under **System Settings > Privacy & Security >
+Full Disk Access**, then restart it. Without this you get `Operation not permitted`, or a database that is "not
+found". A scheduler such as `launchd` needs the permission for the program it starts. `pdf-utils` only needs it for
+PDFs in protected folders.
+
+### Completion in zsh
+
+Every tool can complete its commands and options when you press Tab:
+
+```zsh
+mkdir -p ~/.zfunc
+for tool in whatsapp messages mail pdf voice-memos safari; do
+    $tool-utils --generate-completion-script zsh > ~/.zfunc/_$tool-utils
+done
+```
+
+Add this to `~/.zshrc`, before any other line that runs `compinit`, and open a new terminal:
+
+```zsh
+fpath=(~/.zfunc $fpath)
+autoload -Uz compinit && compinit
+```
+
+`bash` and `fish` work too, in place of `zsh` in the first command. Run it again after an update.
+
+## Conventions
+
+What you learn in one tool works in the others.
+
+**Options**
 
 | Option | Meaning |
 | --- | --- |
-| `--bin-dir DIR` | Install into `DIR` instead of `~/.local/bin`. The `INSTALL_BIN_DIR` environment variable does the same. |
-| `--copy` | Copy the binaries (default). They keep working if you delete `.build`. |
-| `--link` | Symlink to each package's `.build` folder, so a rebuild is picked up immediately. The links break if `.build` is deleted. |
-| `--no-build` | Install what is already built; don't run `swift build`. |
-| `--uninstall` | Remove the executables from the bin directory. |
-| `--color WHEN` | `auto` (default: colour only on a terminal), `always` or `never`. |
-| `--no-color` | Same as `--color never`. The [`NO_COLOR`](https://no-color.org) environment variable is honoured too. |
-| `-h`, `--help` | Show the built-in help. |
+| `--db <path>` | Another database file than the default one. Mail has `--mail-directory`, because its data is a folder. |
+| `--party <who>` | Only this chat (name, number or ID), or only threads with this address. |
+| `--from <date>`, `--to <date>` | Only this period. Both ends are included. |
+| `--date <day>` | Only this day. |
+| `--utc` | UTC instead of local time, for the dates you give and for the output. |
+| `--me <label>` | How your own messages are labelled. |
+| `-o`, `--output <dir>` | `export`: where to write. The default is `<app>-export` in the current folder. |
+| `--newest-first` | `export`: reverse the order. The default is oldest first. |
+| `--format`, `--sort` | `list`: see below. |
+| `-n`, `--limit <n>` | `topics`: how many. |
+| `-q`, `--question <text>` | `analyse`: the question. |
+| `--version`, `-h`, `--help` | Work on every tool and every command. |
 
-Illustrative output (build times will differ):
+Dates are `YYYY-MM-DD`, `"YYYY-MM-DD HH:MM"` or ISO 8601 such as `2026-03-02T09:15:00Z`. A day given to `--to`
+includes the whole day. When you select by date, items without a date are left out.
 
-```
-Installing into ~/.local/bin (copies)
+**`list`** prints a `table`, or `tsv` or `json` for scripts. `voice-memos-utils` prints bare `paths` by default, and
+lists recordings oldest first. The others put the latest activity first; `--sort` takes `last`, `first`, `count` or
+`title`. They share these JSON keys and TSV columns:
 
-▸ Mail (mail-utils)
-  swift build -c release
-  ✔ built    in 41s
-  ✔ copied   ~/.local/bin/mail-utils
+| Key | Meaning |
+| --- | --- |
+| `id` | Identifier of the chat or thread |
+| `title` | Chat name or subject |
+| `count` | Messages or emails |
+| `first`, `last` | Oldest and latest, in ISO 8601 |
 
-▸ Messages (messages-utils)
-  swift build -c release
-  ✔ built    in 12s
-  ✔ copied   ~/.local/bin/messages-utils
+**Output.** Results go to stdout. Progress, warnings and errors go to stderr, so `… list --format json | jq` works.
 
-...
+**Exit status**
 
-Summary
-  ✔ Mail
-  ✔ Messages
-  ✔ Safari
-  ✔ VoiceMemos
-  ✔ WhatsApp
+| Status | Meaning |
+| --- | --- |
+| 0 | Success. Finding nothing counts: a message goes to stderr, and JSON output is `[]`. |
+| 1 | Something failed, such as a missing database. |
+| 64 | The command was not understood. |
 
-✔ Done: installed 5 executable(s) into ~/.local/bin.
-```
+## Coming from an earlier version
 
-Things worth knowing:
+Version 1.0.0 made the tools consistent. These old forms still work:
 
-- **`~/.local/bin` is not on the macOS default `PATH`.** If it isn't on yours, the script says
-  so and prints the `export PATH=...` line to add to `~/.zshrc`. It also warns when another copy
-  of a tool earlier on your `PATH` would shadow the one it just installed (for example an older
-  one in `/usr/local/bin`); `hash -r` clears your shell's cached lookup.
-- **Other locations.** `./install.sh --bin-dir /usr/local/bin` works too, but may need `sudo`.
-- **Tools are discovered, not listed.** The script processes every folder that contains a
-  `Package.swift` and installs the products declared there as `.executable(name: "...")`, so a
-  new tool is picked up automatically. Keep that declaration on one line.
-- **Copies are replaced atomically** (written to a temporary file, then renamed). Overwriting a
-  signed binary in place can get it killed on Apple silicon, and the rename also replaces a symlink
-  left by an earlier `--link` run instead of writing through it.
-- **Failures don't stop the run.** A package that fails to build is reported at the end and the
-  exit status is 1; the other packages are still installed.
-- **Colour** is used for headings, status symbols and warnings, and only when the output goes to a
-  terminal. Piped or redirected output is plain text.
+| Before | Now |
+| --- | --- |
+| `whatsapp-utils --party Ana`, `messages-utils --party …` | `whatsapp-utils export --party Ana` |
+| `voice-memos-utils --stats`, `--histogram` | `voice-memos-utils stats`, `stats --histogram --no-summary` |
+| `safari-tabs-backup --database …` | `safari-utils backup --db …` |
+| `mail-utils list --sort subject`, `… list --sort name` | `--sort title` |
+| `pdf-utils topics --path …` | `pdf-utils topics …` |
 
-## WhatsApp utils
+These changed, so check your scripts:
 
-Exports WhatsApp chats to one UTF-8 text file per chat. If no database path is
-given, the executable checks the standard WhatsApp Desktop locations and then
-`./ChatStorage.sqlite`. It can also count messages per sender per day, week and
-month (`stats`), extract the most-discussed topics of a chat (`topics`) and list chats
-(`list`).
-
-More in its [README.md](./WhatsApp/README.md).
-
-## Messages utils
-
-Exports macOS Messages conversations from `chat.db`, merging threads with the
-same identifier. If no database path is given, the executable checks
-`~/Library/Messages/chat.db` and then `./chat.db`. It accepts exactly the same
-subcommands as `whatsapp-utils`: `export` (default), `list`, `stats` and `topics`.
-
-More in its [README.md](./Messages/README.md).
-
-## Safari tabs backup
-
-Creates a consistent SQLite snapshot of Safari's tabs database, compares its
-content (excluding volatile SQLite header counters) with the last successful
-snapshot, and uses `rsync` to incrementally synchronize changed snapshots.
-Defaults match the original script's locations under `~/Library`.
-
-```sh
-cd Safari
-swift build -c release
-.build/release/safari-tabs-backup --help
-.build/release/safari-tabs-backup
-```
-
-Use `--database`, `--backup-dir`, `--snapshot-dir`, and `--log-dir` to override
-the default paths. Each package is versioned independently in its own
-`Package.swift`; release only the package you intend to distribute.
-
-## Voice Memos utils
-
-A small macOS command-line tool, `voice-memos-utils`, that finds Voice Memos
-recordings by **date**, **date range** and a **boolean search over the title**,
-and prints the paths of the matching audio files, one per line, which makes it
-easy to script.
-
-```console
-$ voice-memos-utils --from 2026-10-01 --search 'meeting and (budget or roadmap)'
-/Users/me/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings/20261003 091500-A1B2C3D4.m4a
-/Users/me/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings/20261017 140200-E5F6A7B8.m4a
-```
-
-Add `--describe` to see each recording's description (the title you see, and can
-edit, in Voice Memos) before its path:
-
-```console
-$ voice-memos-utils --from 2026-10-01 --search 'meeting and (budget or roadmap)' --describe
-Description: Q4 budget meeting
-Path: /Users/me/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings/20261003 091500-A1B2C3D4.m4a
-
-Description: Roadmap meeting
-Path: /Users/me/Library/Group Containers/group.com.apple.VoiceMemos.shared/Recordings/20261017 140200-E5F6A7B8.m4a
-```
-
-Add `--stats` to find out at what time of day the matching recordings were
-started (earliest, mean, P75, P95 and latest), and `--histogram` to plot all
-start times as a text histogram:
-
-```console
-$ voice-memos-utils --search 'meeting' --stats --histogram --bin-minutes 60
-Recordings:  137
-Day starts:  00:00 (CET)
-
-earliest     06:42
-mean         13:17
-P75          17:05
-P95          21:48
-latest       23:12
-
-Start times, 60-minute bins (n=137)
-06:00   3 | ███
-07:00   9 | █████████████
-08:00  26 | ████████████████████████████████████████
-...
-```
-
-If you record around midnight, add `--day-start 04:00` (or another quiet hour)
-so that late-evening and after-midnight recordings are not averaged into a
-meaningless midday.
-
-More in its [README.md](./VoiceMemos/README.md).
-
-## Mail utils
-
-A small macOS command-line tool, `mail-utils`, to slice and dice Mail
-conversations for easy exporting to Markdown or HTML. `list` previews the
-threads that would be exported, and `export` writes one file per thread. `stats`
-counts emails per sender per day, week and month, and `topics` extracts the
-most-discussed topics with a given address.
-
-```console
-# Statistics and topics
-mail-utils stats --party alice@example.com
-mail-utils topics --party alice@example.com
-
-# Which threads exist?
-mail-utils list --party alice@example.com --sort last
-
-# Every thread you exchanged with alice@example.com in 2024
-mail-utils export --party alice@example.com --from 2024-01-01 --to 2024-12-31 -o ~/Desktop/mail-2024
-
-# Threads involving both addresses
-mail-utils export --party alice@example.com --party bob@example.org
-```
-
-More in its [README.md](./Mail/README.md).
-
-## PDF utils
-
-`pdf-utils` works on every PDF under a folder, reading scanned pages with on-device OCR.
-`topics` lists the most-discussed nouns and `analyse` asks an LLM a question about the text.
-
-```console
-pdf-utils topics --path ~/Documents/contracts
-pdf-utils analyse --path ~/Documents/contracts -q 'When does each agreement end?'
-```
-
-More in its [README.md](./PdfUtils/README.md).
+- `whatsapp-utils` and `messages-utils` without arguments print help. They used to export everything.
+- Chats are exported oldest first. Use `--newest-first` for the former order.
+- The default export folders are `whatsapp-export` and `messages-export`, with a hyphen.
+- `mail-utils` uses local time everywhere. `export` and `list` always used UTC, so exported file names can differ;
+  `--utc` gives the former names.
+- `list` has the JSON keys above instead of `name`, `subject`, `messages`, `emails` and `conversationId`. TSV has a
+  header line, and the columns are in a new order. `mail-utils list` sorts by latest activity.
+- `analyse` takes the question only with `-q`.
+- Giving `--party` twice to `whatsapp-utils` or `messages-utils` is an error. The last one used to win.
+- `messages-utils` calls a chat with one person `individual`, as `whatsapp-utils` does.
 
 ## Development
 
-`scripts/ci.sh` builds and tests every package, one package per top-level folder:
+Each tool is a Swift package in its own folder. They share three local packages:
+
+| Package | Contents |
+| --- | --- |
+| [`Shared/CLIKit`](./Shared/CLIKit/README.md) | The conventions above: date options, `list` formats, `stats` and `topics` reports, version |
+| [`Shared/ChatKit`](./Shared/ChatKit/README.md) | The commands `whatsapp-utils` and `messages-utils` have in common |
+| [`Shared/AnalysisKit`](./Shared/AnalysisKit/README.md) | `analyse`: masking, providers, splitting |
 
 ```sh
-scripts/ci.sh                    # build (release) and test every package
-scripts/ci.sh test VoiceMemos    # only run the tests of one package
-scripts/ci.sh build Mail Safari  # only build these two
+scripts/ci.sh                         # build (release) and test every package
+scripts/ci.sh test                    # only test
+scripts/ci.sh test VoiceMemos         # only one package
+scripts/ci.sh test Shared/AnalysisKit
 ```
 
-It keeps going after a failure and prints a summary at the end, so one broken package doesn't
-hide the others. The GitHub Actions workflow in `.github/workflows/swift.yml` builds every
-package in release mode on macOS; running the tests in CI is currently commented out.
+The script keeps going after a failure and sums up at the end. GitHub Actions runs it for every package
+(`.github/workflows/swift.yml`). If you installed with `--link`, a release build replaces the tools you use.
+
+All tools have the same version number, `Tool.version` in `CLIKit`.
+
+To add a tool, create a folder with a `Package.swift` that declares `.executable(name: "…")` on one line.
+`install.sh` and `scripts/ci.sh` find it by themselves; add it to the workflow and to this README.

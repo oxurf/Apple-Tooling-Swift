@@ -38,12 +38,6 @@ private func makePDF(at url: URL, width: CGFloat, height: CGFloat, _ body: (CGCo
     context.closePDF()
 }
 
-private func page(_ document: String, _ number: Int, _ text: String, noun: String) -> TopicPage {
-    var page = TopicPage(document: document, page: number, text: text)
-    if let range = text.range(of: noun) { page.nouns[noun] = range.lowerBound }
-    return page
-}
-
 // MARK: - Finding files
 
 final class PdfFinderTests: XCTestCase {
@@ -117,27 +111,6 @@ final class TextCleanerTests: XCTestCase {
     }
 }
 
-// MARK: - Topic ranking
-
-final class TopicReportTests: XCTestCase {
-    func testCountsPagesAcrossDocuments() {
-        let pages = (1...4).map { page("a.pdf", $0, "the pump failed", noun: "pump") }
-            + [page("b.pdf", 1, "a new pump", noun: "pump")]
-        let report = TopicReport.lines(pages, limit: 15).joined(separator: "\n")
-
-        XCTAssertTrue(report.contains("1. pump  -  5 pages in 2 document(s)"))
-        XCTAssertTrue(report.contains("a.pdf 4 (80%), b.pdf 1 (20%)"))
-        XCTAssertTrue(report.contains("e.g. [a.pdf p. 1] \"the pump failed\""))
-    }
-
-    func testNeedsFivePages() {
-        let pages = (1...4).map { page("a.pdf", $0, "the pump failed", noun: "pump") }
-        XCTAssertEqual(
-            TopicReport.lines(pages, limit: 15),
-            ["No noun appears on at least 5 pages; nothing to report."])
-    }
-}
-
 // MARK: - Commands
 
 final class AnalyseCommandTests: XCTestCase {
@@ -157,15 +130,13 @@ final class AnalyseCommandTests: XCTestCase {
         XCTAssertThrowsError(try AnalyseCommand.parse(["--path", "a", "-q", "why?", "--subjects-file", "/nonexistent.json"]))
     }
 
-    func testPathRepeats() throws {
-        let command = try TopicsCommand.parse(["--path", "a", "--path", "b"])
-        XCTAssertEqual(command.input.paths, ["a", "b"])
-    }
-
-    /// What an unquoted wildcard after --path turns into must not be taken as anything else.
-    func testRejectsStrayArguments() {
-        XCTAssertThrowsError(try AnalyseCommand.parse(["--path", "a.pdf", "b.pdf", "-q", "why?"]))
-        XCTAssertThrowsError(try TopicsCommand.parse(["--path", "a.pdf", "b.pdf"]))
+    func testPathsWithAndWithoutTheOption() throws {
+        XCTAssertEqual(try TopicsCommand.parse(["--path", "a", "--path", "b"]).input.paths, ["a", "b"])
+        // What an unquoted wildcard turns into, with and without --path.
+        XCTAssertEqual(try TopicsCommand.parse(["a.pdf", "b.pdf"]).input.paths, ["a.pdf", "b.pdf"])
+        XCTAssertEqual(
+            try AnalyseCommand.parse(["--path", "a.pdf", "b.pdf", "-q", "why?"]).input.paths, ["a.pdf", "b.pdf"])
+        XCTAssertThrowsError(try TopicsCommand.parse([]))
     }
 
     func testAnonymisingKeepsPageNumbersAndWordsMatchingAFileName() throws {

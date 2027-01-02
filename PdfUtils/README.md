@@ -1,63 +1,56 @@
 # pdf-utils
 
-A small macOS command-line tool (Swift) that works on PDFs:
+Analyses the text of PDFs, and reads scanned pages with OCR:
 
-1. **Extract the main topics**, with the documents that mention them (`topics`).
-2. **Ask an LLM questions** about their text (`analyse`, with OpenAI or Anthropic).
+- `topics` finds the most-discussed topics and the documents that mention them, on your Mac
+- `analyse` asks an LLM a question about the text
 
-`topics` runs locally. `analyse` sends the text of the PDFs to the configured LLM provider.
-The PDFs are never modified.
+Your PDFs are never changed. Only `analyse` sends anything over the network.
 
-## Requirements
-
-- macOS 13 (Ventura) or later
-- Swift 5.9 or later
-- `OPENAI_API_KEY`, or `ANTHROPIC_API_KEY` with `--provider anthropic`, for `analyse`, except with `--dry-run`
-
-## Build
+## Install
 
 ```sh
-cd PdfUtils
-swift build -c release
-.build/release/pdf-utils --help
-swift test
+./install.sh PdfUtils     # from the repository root
 ```
 
-`./install.sh PdfUtils` from the repository root installs it into `~/.local/bin`.
+It goes into `~/.local/bin`. See [Install](../README.md#install) for requirements, other locations and completion in
+zsh. During development, run it from this folder with `swift run pdf-utils`.
+
+## Quick start
+
+```sh
+pdf-utils topics ~/Documents/contracts
+pdf-utils topics ~/Documents/contracts ~/Documents/invoices --ignore page,section
+pdf-utils analyse ~/Documents/contracts -q 'When does each agreement end?' --dry-run
+```
 
 ## Command-line reference
 
-```
-pdf-utils topics  --path PATH [--path PATH]... [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-pdf-utils analyse --path PATH [--path PATH]... [--provider openai|anthropic] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] -q|--question QUESTION
-```
+Every command has `--help`. What the options have in common with the other tools, such as how to write dates, is in
+[Conventions](../README.md#conventions).
 
-| Option | Meaning |
-| --- | --- |
-| `--path` | A PDF or a folder. Required; repeat to read several. |
-| `-n`, `--limit` | `topics`: number of topics (default 15). |
-| `--lang` | `topics`: language of the documents (default: auto-detect). Also guides OCR. |
-| `--ignore` | `topics`: nouns to skip. |
-| `-q`, `--question` | `analyse`: the question. |
-| `--provider`, `--model` | `analyse`: LLM and model: `openai` (default, with `gpt-5.4-mini`) or `anthropic` (with `claude-opus-5-6`). See [Providers](#providers). |
-| `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
-| `--subjects-file PATH` | `analyse`: JSON files of people and entities to mask or keep. Takes several, such as `./*.json`. Repeatable. See [Subjects file](#subjects-file). |
-| `--redact TERM` | `analyse`: Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
-| `--keep NAME` | `analyse`: Send a name in the clear in this run. Repeatable. |
-| `--max-input-tokens N` | `analyse`: Most input tokens per request, instead of the model's own limit. See [Large selections](#large-selections). |
-| `--no-chunking` | `analyse`: Stop with an error if the selection does not fit in one request, instead of splitting it. |
-| `--dry-run` | `analyse`: Print the mapping, estimated size, notes, masked question and masked transcript. No API call or key. |
+| Option | Command | Meaning |
+| --- | --- | --- |
+| `<path>` | both | A PDF or a folder. Give at least one. |
+| `--path <path>` | both | The same, as an option. Repeatable. |
+| `-n`, `--limit <n>` | `topics` | Number of topics (default 15). |
+| `--lang <code>` | `topics` | Language, such as `it` (default: detected). Also used for OCR. |
+| `--ignore <words>` | `topics` | Nouns to skip, separated by commas. Repeatable. |
+| `-q`, `--question <text>` | `analyse` | The question. Required. All other options are in [Asking an LLM](../docs/analyse.md#options). |
 
 ## Which files are read
 
-- Each `--path` is a `.pdf` file or a folder, and a folder is searched at any depth. Hidden
+```sh
+pdf-utils topics ~/Documents/contracts              # a folder, with its subfolders
+pdf-utils topics contract.pdf ~/Documents/*.pdf     # files
+```
+
+- Each path is a `.pdf` file or a folder, and a folder is searched at any depth. Hidden
   files and folders inside it are skipped, and symlinked folders inside it are not followed.
 - A path that doesn't exist, or a file that isn't a PDF, stops the run before anything is read.
 - A file reached through two paths is read once. Separate copies of a file are each counted.
 - Reports name a file by its path inside the folder, preceded by the folder's name when there
   are several paths. Names that would clash get more of their parent folders.
-- Each `--path` takes one value. With a wildcard such as `--path ~/x/*.pdf` the shell expands
-  it to several arguments and the command fails: pass the folder, or repeat `--path`.
 - Password-protected and unreadable PDFs are skipped with a warning.
 - A page with fewer than 50 characters of real text is also read with on-device OCR (Apple Vision),
   and the longer of the two results is used. OCR results are not cached, so large scans take a
@@ -65,190 +58,63 @@ pdf-utils analyse --path PATH [--path PATH]... [--provider openai|anthropic] [--
 
 ## Topics
 
-Topics are the nouns found on the most **pages**, in one report across all the PDFs. A noun needs
-to appear on at least 5 pages, and a page counts once per topic. Each topic lists the documents
-that mention it and an example with its page number.
+```sh
+pdf-utils topics ~/Documents/contracts -n 20 --lang it
+```
+
+The nouns found on the most pages, in one report for all the PDFs. Each topic shows how many documents mention it and an
+example with its page. How topics are found and how to improve them: [`topics`](../docs/reports.md#topics).
+
+## Ask an LLM
 
 ```sh
-pdf-utils topics --path ~/Documents/contracts --path ~/Documents/invoices --ignore page,section
+pdf-utils analyse ~/Documents/contracts -q 'When does each agreement end?' --dry-run
 ```
 
-## Analyse
+Sends the text of every page, with its page number, to OpenAI or Anthropic with your question. Take `--dry-run` away to
+send it. Read [Asking an LLM](../docs/analyse.md) first: it covers API keys, what is sent, and how to mask people.
 
-```zsh
-read -s "OPENAI_API_KEY?Paste OpenAI API key: "
-printf '\n'
-export OPENAI_API_KEY
-pdf-utils analyse --path ~/Documents/contracts -q 'When does each agreement end?'
-unset OPENAI_API_KEY
-```
+With `--subjects-file`, put the PDFs first: that option takes every file up to the next option.
 
-One entry per page is sent, with its page number. `Shared/AnalysisKit` replaces file paths, email
-addresses, phone numbers and URLs with placeholders, in the text and in the question.
+## Privacy
 
-### Providers
+- **Read-only.** PDFs are only read. Nothing is stored, not even the result of OCR.
+- **Local.** Only `analyse` uses the network. OCR and `topics` run on your Mac.
+- **Names inside documents are sent** by `analyse` as they are, unless you
+  [mask them](../docs/analyse.md#masking-people-and-checking-what-is-sent). File names, email addresses, phone numbers
+  and URLs are always replaced.
 
-| `--provider` | API key | Default model |
-|---|---|---|
-| `openai` (default) | `OPENAI_API_KEY` | `gpt-5.4-mini` |
-| `anthropic` | `ANTHROPIC_API_KEY` | `claude-opus-5-6` |
+## Troubleshooting
 
-Create an Anthropic key in the [Claude Console](https://platform.claude.com/keys/api-keys). API use is
-billed there, separately from a claude.ai plan. `claude-sonnet-5-6` and `claude-haiku-5-5` cost less.
-`claude-opus-5-6` requires Anthropic to retain requests for 30 days.
+| Symptom | Cause / fix |
+| --- | --- |
+| `not found: …` | The path is wrong. If it contains spaces, put it in quotes. |
+| `not a PDF file or a folder: …` | Only files ending in `.pdf` are read. |
+| `No PDFs found.` | The folders contain no PDFs. Hidden files and linked folders are skipped. |
+| It takes long | Scanned pages are read with OCR on every run. Try it on fewer files first. |
+| Headers or footers show up as topics | They repeat on every page. Use `--ignore`. |
 
-```zsh
-read -s "ANTHROPIC_API_KEY?Paste Anthropic API key: "
-printf '\n'
-export ANTHROPIC_API_KEY
-pdf-utils analyse --path ~/Documents/contracts --provider anthropic -q 'What was agreed?'
-unset ANTHROPIC_API_KEY
-```
+For messages from `topics`, see [its guide](../docs/reports.md#messages-you-may-see).
 
-If Claude's safety filter declines a request to an Opus, Fable or recent Sonnet model, the API may pass
-it to another Claude model. If that does not help, the command says that Claude declined.
-
-### Large selections
-
-The whole selection is sent in one request if it fits in the model's input limit, which is known for
-current models (272,000 tokens for `gpt-5.4-mini`, 936,000 for `claude-opus-5-6`). For any other model
-50,000 tokens are assumed; set the real limit with `--max-input-tokens`.
-
-A larger selection is split between documents or pages where possible. The model extracts dated evidence with
-short quotes from each part, and then answers from that evidence. A warning says so, because details
-can be lost: the answer is no longer based on the full text.
-
-- To avoid splitting, narrow the selection with `--path`, or choose a model with a larger limit.
-- `--no-chunking` stops with an error instead of splitting.
-- A lower `--max-input-tokens` forces smaller parts. Try it for questions that need a complete list,
-  as models can overlook details in very long inputs. It also helps if a request exceeds your
-  account's tokens per minute.
-- `--dry-run` shows the estimated size and the number of parts.
-
-Some models charge more for the whole request once it exceeds a certain size: many OpenAI models above
-272,000 tokens, and `claude-haiku-5-5` above 100,000. Set `--max-input-tokens` to that size to stay
-below it.
-
-```zsh
-pdf-utils analyse --path ~/Documents/contracts --no-chunking --dry-run -q 'What was agreed?'
-```
-
-### Masking people and checking what is sent
-
-The question is masked with the same mapping as the text. Part of a
-person's name is enough there if it fits one subject and is capitalised; if it fits several, the
-command stops and lists them. File names must be given in full.
-
-Use `--subject 'Name=alias,alias'` (repeatable) to give one person's names, email addresses and phone
-numbers a single pseudonym, `Person 1`, in both the text and the question. The answer shows `Name`.
-Phone numbers match by their digits, with or without the country code. The person need not be
-mentioned in every PDF, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
-subjects cannot share one.
-
-`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) or `--keep` says
-so: the LLM only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For
-example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
-
-| Stage | Text |
-|---|---|
-| You ask | What did Ana promise? |
-| LLM receives | What did Person 1 promise? |
-| LLM answers | Person 1 promised to pay. |
-| You see | Ana López promised to pay. |
-
-`--dry-run` prints the mapping, the estimated size, the notes, the masked question and the masked text, then stops. It
-calls no API and needs no API key. The mapping contains real names, so take care where you
-save it.
-
-```sh
-pdf-utils analyse --path ~/Documents/contracts --dry-run \
-  --subject 'Ana López=Ana,A. López' -q 'When does the agreement with Ana end?'
-```
-
-If the question contains a personal name that nothing masks, a warning goes to stderr. The name is
-still sent. Mask it with `--subject`, or use `--keep` to send it without the warning. Detection is
-on-device and best-effort: it misses many names, especially lowercase ones, so check with
-`--dry-run` when it matters.
-
-### Subjects file
-
-`--subjects-file PATH` reads the people and entities to mask from a JSON file, so that one list can serve
-`mail-utils`, `messages-utils`, `whatsapp-utils` and `pdf-utils`. It is used only when you pass it.
-
-```json
-[
-  {"name": "Ana López", "aliases": ["Ana", "+34600111222", "ana@example.com"], "role": "my landlord"},
-  {"name": "Project Falcon", "aliases": ["Falcon"], "type": "entity"},
-  {"name": "Acme Ltd", "aliases": ["Acme"], "type": "entity", "keep": true}
-]
-```
-
-| Key | Meaning |
-|---|---|
-| `name` | Required. Shown in the answer. Sent only if `keep` is true. |
-| `aliases` | Other identifiers, as in `--subject`, but commas are allowed. |
-| `type` | `person` (default) becomes `Person N`; `entity` becomes `Entity N`. |
-| `role` | Who the subject is to you. Sent to the provider, after masking. See [Notes](#notes-sent-with-the-question). |
-| `keep` | `true` sends `name` in the clear and replaces every alias with it. Default `false`. |
-
-- An entity matches only in full: "Project" does not stand for "Project Falcon".
-- To combine several files, list them after `--subjects-file`, use a wildcard without quotes
-  (`--subjects-file ~/Private/*.json`), or repeat the option. Every matching file must be a subjects file,
-  and listing a subject in two of them is an error.
-- `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
-- Numbers follow the order of the files, then `--subject`, then `--redact`. They can change between runs.
-- Unknown keys, wrong types and empty names or aliases are errors.
-- With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
-  under "Not found in this selection", which also reveals typos.
-
-The file identifies everyone in it. Store it outside any repository and make it readable only by you:
-
-```sh
-chmod 600 ~/Private/people.json
-pdf-utils analyse --path ~/Documents/contracts --subjects-file ~/Private/people.json --dry-run \
-  -q 'What did Ana say about Falcon?'
-```
-
-### Notes sent with the question
-
-Before the text, the model gets the roles from your subjects file:
+## Internals
 
 ```
-Notes from the user (first person means the user):
-- Person 1: my landlord
+PdfUtils/
+├── Sources/PdfUtils/
+│   ├── PdfUtils.swift            entry point and list of commands
+│   ├── *Command.swift            one file per command
+│   ├── PathOptions.swift         paths as arguments or with --path
+│   ├── PdfFinder.swift           finds PDFs and names them in reports
+│   ├── PdfReader.swift           text of each page, with OCR (Apple Vision)
+│   └── TextCleaner.swift         rejoins lines and hyphenated words
+└── Tests/PdfUtilsTests/
 ```
 
-- A `role` is sent only if its subject appears in the selection or in the question.
-- Names in a role are masked like those in the question, so "Ana's sister" does not reveal Ana.
+Options and reports come from [CLIKit](../Shared/CLIKit/README.md), and `analyse` from
+[AnalysisKit](../Shared/AnalysisKit/README.md). Run the tests with `swift test`.
 
-**Roles are sent to the provider, and a role can identify someone by itself** ("the mayor of Siena"). Keep
-them general, and check the notes with `--dry-run`.
+## Known limitations
 
-### Overrides for one run
-
-| Option | Effect |
-|---|---|
-| `--redact TERM` | Masks a term as `Entity N` and restores it in the answer. If it identifies a kept subject, that subject is masked in this run. If a subject already masks it, nothing changes. |
-| `--keep NAME` | Sends a name in the clear. If a subject has that name, it is kept in this run, and its aliases are replaced by the name. |
-
-```sh
-pdf-utils analyse --path ~/Documents/contracts --subjects-file ~/Private/people.json \
-  --redact 'Via Roma 12' --keep 'Project Falcon' --dry-run -q 'What did Ana say about Falcon?'
-```
-
-- Both are repeatable and take one term each. They match whole words and ignore case, so "Falcon" does
-  not cover "Falcons".
-- `--keep` needs the full name. With a subject's alias it stops and tells you the name to use.
-- Redacting a term that is part of a name sent in the clear is an error. So is "Me" in either option.
-
-## Privacy and limitations
-
-- Names, postal addresses and other details **inside** the documents are sent to the provider as
-  they are, except for those listed with `--subject`, `--redact` or in a
-  subjects file.
-- Dates, year ranges and common amount formats are sent as they are. Other long numbers, such as
-  invoice numbers, can still be replaced with `<PHONE>`.
-- Running headers and footers repeat on every page and can show up as topics; use `--ignore`.
 - One language is used for all the PDFs.
-- A page with 50 or more characters of real text is not OCRed, so text inside its images is missed.
+- A page with 50 or more characters of real text is not read with OCR, so text inside its images is missed.
 - Words hyphenated across lines are rejoined, which also joins some real compounds.

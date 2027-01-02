@@ -1,3 +1,4 @@
+import CLIKit
 import Foundation
 import SQLite3
 
@@ -31,7 +32,7 @@ final class SQLiteConnection {
         guard sqlite3_open_v2(path, &db, flags, nil) == SQLITE_OK else {
             let message = db.map { String(cString: sqlite3_errmsg($0)) } ?? "unknown error"
             sqlite3_close(db)
-            throw ExportError.database("Could not open \(path): \(message)")
+            throw ToolError.message("Could not open \(path): \(message)")
         }
     }
 
@@ -49,7 +50,7 @@ final class SQLiteConnection {
                     _ body: (SQLiteRow) throws -> Void) throws {
         var statement: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else {
-            throw ExportError.database("SQL error: \(lastError)\n\(sql)")
+            throw ToolError.message("SQL error: \(lastError)\n\(sql)")
         }
         defer { sqlite3_finalize(statement) }
 
@@ -72,7 +73,7 @@ final class SQLiteConnection {
             } else if code == SQLITE_DONE {
                 break
             } else {
-                throw ExportError.database("SQL error while reading rows: \(lastError)")
+                throw ToolError.message("SQL error while reading rows: \(lastError)")
             }
         }
     }

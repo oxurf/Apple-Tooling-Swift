@@ -1,7 +1,9 @@
+import CLIKit
 import Foundation
 
 struct MarkdownRenderer {
     let people: PersonFormatter
+    let dates: DateFormat
 
     /// Summary header (timestamps, counts, participants), then every email in chronological order.
     func renderThread(_ doc: ThreadDocument) -> String {
@@ -11,8 +13,8 @@ struct MarkdownRenderer {
         let titleBase = TextTools.baseSubject(title)
 
         var out = "# \(TextTools.oneLine(title))\n\n"
-        out += "- **Earliest email:** \(DateFormat.iso(first.date))\n"
-        out += "- **Latest email:** \(DateFormat.iso(last.date))\n"
+        out += "- **Earliest email:** \(dates.iso(first.date))\n"
+        out += "- **Latest email:** \(dates.iso(last.date))\n"
         out += "- **Emails:** \(doc.messages.count)\n"
         out += "- **Participants:** \(doc.participants.count)\n"
         if doc.thread.conversationID > 0 {
@@ -24,10 +26,11 @@ struct MarkdownRenderer {
             out += "| \(Self.tableCell(people.display(participant.email))) | \(participant.sent) |\n"
         }
 
-        for (offset, message) in doc.messages.enumerated() {
+        for offset in doc.order {
+            let message = doc.messages[offset]
             let parsedBody = doc.parsed[offset]
             out += "\n---\n\n"
-            out += "## \(offset + 1). \(DateFormat.iso(message.date)) — \(people.display(message.senderEmail, name: message.senderName))\n\n"
+            out += "## \(offset + 1). \(dates.iso(message.date)) — \(people.display(message.senderEmail, name: message.senderName))\n\n"
 
             // Only show the subject when it changed beyond a Re:/Fwd: prefix.
             let subject = TextTools.subject(of: message, parsed: parsedBody)
@@ -42,7 +45,7 @@ struct MarkdownRenderer {
 
     func renderIndex(entries: [IndexEntry], info: IndexInfo) -> String {
         var lines = ["# Mail export", ""]
-        lines.append("Generated \(DateFormat.iso(Date())). All times are UTC.")
+        lines.append("Generated \(dates.iso(Date())). Times are in \(info.zoneName).")
         if let range = info.rangeDescription {
             lines.append("Range: \(range).")
         }
@@ -55,7 +58,7 @@ struct MarkdownRenderer {
             let link = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? name
             lines.append(
                 "| [\(Self.tableCell(entry.title))](\(link)) | \(entry.emails) | \(entry.participants) | "
-                + "\(DateFormat.day(entry.first)) | \(DateFormat.day(entry.last)) |"
+                + "\(dates.day(entry.first)) | \(dates.day(entry.last)) |"
             )
         }
         lines.append("")

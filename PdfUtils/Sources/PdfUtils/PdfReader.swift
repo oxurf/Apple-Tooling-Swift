@@ -1,3 +1,4 @@
+import CLIKit
 import CoreGraphics
 import Foundation
 import PDFKit
@@ -32,7 +33,7 @@ enum PdfReader {
 
     static func load(paths: [String], ocrLanguage: String? = nil) throws -> PdfCorpus {
         let files = try PdfFinder.files(in: paths)
-        guard !files.isEmpty else { throw PdfError.message("no PDF files to read") }
+        guard !files.isEmpty else { throw noResults("No PDFs found.") }
 
         var corpus = PdfCorpus()
         for (position, file) in files.enumerated() {
@@ -40,19 +41,19 @@ enum PdfReader {
             read(file, ocrLanguage: ocrLanguage, into: &corpus)
         }
         guard !corpus.pages.isEmpty else {
-            throw PdfError.message("no text found in the PDFs")
+            throw noResults("No text found in the PDFs.")
         }
         return corpus
     }
 
     private static func read(_ file: PdfFile, ocrLanguage: String?, into corpus: inout PdfCorpus) {
         guard let document = PDFDocument(url: file.url) else {
-            Log.info("warning: skipping \(file.name): not a readable PDF")
+            Log.warning("skipping \(file.name): not a readable PDF")
             corpus.skippedDocuments += 1
             return
         }
         guard !document.isLocked else {
-            Log.info("warning: skipping \(file.name): password-protected")
+            Log.warning("skipping \(file.name): password-protected")
             corpus.skippedDocuments += 1
             return
         }
@@ -71,8 +72,8 @@ enum PdfReader {
                         try recognizeText(on: page, language: ocrLanguage))
                     return recognised.count > layer.count ? (recognised, true) : (layer, false)
                 } catch {
-                    Log.info(
-                        "warning: OCR failed for \(file.name) page \(index + 1): \(error.localizedDescription)"
+                    Log.warning(
+                        "OCR failed for \(file.name) page \(index + 1): \(error.localizedDescription)"
                     )
                     return (layer, false)
                 }
@@ -90,7 +91,7 @@ enum PdfReader {
 
     private static func recognizeText(on page: PDFPage, language: String?) throws -> String {
         guard let image = render(page) else {
-            throw PdfError.message("could not render the page")
+            throw ToolError.message("could not render the page")
         }
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate

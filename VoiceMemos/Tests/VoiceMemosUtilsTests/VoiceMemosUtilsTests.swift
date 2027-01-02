@@ -169,7 +169,7 @@ struct SearchExpressionMatchingTests {
     }
 }
 
-// MARK: - DateFilter & DayParser
+// MARK: - DateFilter
 
 @Suite("DateFilter")
 struct DateFilterTests {
@@ -193,14 +193,6 @@ struct DateFilterTests {
         let toOnly = DateFilter.range(from: nil, to: moment(2026, 10, 31)).bounds()
         #expect(toOnly.start == nil)
         #expect(toOnly.end == startOfDay(2026, 11, 1))
-    }
-
-    @Test func parserAcceptsValidAndRejectsInvalidDays() {
-        #expect(DayParser.parse("2026-10-23") == startOfDay(2026, 10, 23))
-        #expect(DayParser.parse("23/10/2026") == nil)
-        #expect(DayParser.parse("2026-13-01") == nil)
-        #expect(DayParser.parse("2026-02-30") == nil)
-        #expect(DayParser.parse("") == nil)
     }
 }
 

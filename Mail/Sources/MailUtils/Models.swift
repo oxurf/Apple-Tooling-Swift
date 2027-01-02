@@ -1,25 +1,5 @@
+import CLIKit
 import Foundation
-
-// MARK: - Errors & logging
-
-enum ExportError: LocalizedError {
-    case mailNotFound(String)
-    case database(String)
-    case io(String)
-
-    var errorDescription: String? {
-        switch self {
-        case .mailNotFound(let text), .database(let text), .io(let text):
-            return text
-        }
-    }
-}
-
-enum Log {
-    static func info(_ message: String) {
-        FileHandle.standardError.write(Data((message + "\n").utf8))
-    }
-}
 
 // MARK: - Mail location
 
@@ -35,8 +15,7 @@ struct MailLocation {
         let fileManager = FileManager.default
         let base: URL
         if let override {
-            base = URL(
-                fileURLWithPath: (override as NSString).expandingTildeInPath, isDirectory: true)
+            base = expandedURL(override, isDirectory: true)
         } else {
             base = fileManager.homeDirectoryForCurrentUser.appendingPathComponent(
                 "Library/Mail", isDirectory: true)
@@ -65,7 +44,7 @@ struct MailLocation {
             }
         }
 
-        throw ExportError.mailNotFound(
+        throw ToolError.message(
             """
             Could not find Mail's "MailData/Envelope Index" under \(base.path).
             If that is the default location, your terminal probably lacks Full Disk Access \
@@ -115,34 +94,6 @@ struct Message {
     }
 }
 
-// MARK: - Date formatting (always UTC)
-
-enum DateFormat {
-    private static let isoFormatter: ISO8601DateFormatter = {
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter
-    }()
-
-    private static func makeFormatter(_ pattern: String) -> DateFormatter {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.dateFormat = pattern
-        return formatter
-    }
-
-    private static let dayFormatter = makeFormatter("yyyy-MM-dd")
-    private static let fileStampFormatter = makeFormatter("yyyy-MM-dd_HHmmss")
-
-    /// 2024-03-02T09:15:00Z
-    static func iso(_ date: Date) -> String { isoFormatter.string(from: date) }
-    /// 2024-03-02
-    static func day(_ date: Date) -> String { dayFormatter.string(from: date) }
-    /// 2024-03-02_091500 (sorts chronologically, safe in file names)
-    static func fileStamp(_ date: Date) -> String { fileStampFormatter.string(from: date) }
-}
-
 // MARK: - Threads
 
 /// One Mail conversation (`conversation_id`), restricted to the emails that were selected.
@@ -162,6 +113,12 @@ struct ThreadParticipant {
 }
 
 extension MailThread {
+    /// Names the thread in `list` and ends its exported file names: `thread1234`, or `msg56` for
+    /// an email without a conversation.
+    func id(in messages: [Message]) -> String {
+        conversationID > 0 ? "thread\(conversationID)" : "msg\(messages[messageIndexes[0]].primaryRowID)"
+    }
+
     /// Groups `messages` (which must already be chronological) into threads, ordered by first email.
     ///
     /// - Parameter parties: if not empty, only threads in which *every* one of these addresses took part

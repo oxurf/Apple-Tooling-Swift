@@ -1,24 +1,24 @@
 import AnalysisKit
 import ArgumentParser
+import CLIKit
 import Foundation
 
 struct AnalyseCommand: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "analyse",
-        abstract: "Ask an LLM a question about PDFs.",
+        abstract: "Ask an LLM a question about the text of PDFs.",
         discussion: """
             Requires OPENAI_API_KEY, or ANTHROPIC_API_KEY with --provider anthropic, except with \
             --dry-run. The text of every selected PDF is sent, with \
             file names, email addresses, phone numbers and URLs replaced by placeholders. \
             Other names inside the documents are sent as they are, unless --subject, --subjects-file or \
             --redact lists them.
-            """)
+            """,
+        aliases: ["analyze"])
 
     @OptionGroup var input: PathOptions
 
-    @Option(name: [.customShort("q"), .customLong("question")], help: "Question to ask about the PDFs.")
-    var question: String
-
+    @OptionGroup var ask: QuestionOptions
     @OptionGroup var llm: ProviderOptions
     @OptionGroup var pseudonyms: PseudonymOptions
     @OptionGroup var limits: InputLimitOptions
@@ -30,7 +30,7 @@ struct AnalyseCommand: ParsableCommand {
         let corpus = try PdfReader.load(paths: input.paths)
         // Senders are file names here, and part of one ("budget") is an ordinary word.
         let analysis = AnalysisRun(
-            question: question, subjects: try pseudonyms.resolvedSubjects(),
+            question: ask.question, subjects: try pseudonyms.resolvedSubjects(),
             provider: llm.provider, model: llm.model, dryRun: pseudonyms.dryRun, partialNames: false,
             maxInputTokens: limits.maxInputTokens, chunking: !limits.noChunking)
         print(try analysis.output(for: Self.context(for: corpus.pages)))

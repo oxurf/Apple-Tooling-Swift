@@ -13,15 +13,20 @@ jobs:
   build:
     runs-on: macos-latest
     strategy:
+      fail-fast: false
       matrix:
-        package: [Mail, Messages, PdfUtils, Safari, VoiceMemos, WhatsApp]
+        package:
+        - Shared/AnalysisKit
+        - Shared/ChatKit
+        - Shared/CLIKit
+        - Mail
+        - Messages
+        - PdfUtils
+        - Safari
+        - VoiceMemos
+        - WhatsApp
 
     steps:
     - uses: actions/checkout@v6
-    - name: Build
-      working-directory: ${{ matrix.package }}
-      run: swift build -c release -v
-#    - name: Run tests
-#      working-directory: ${{ matrix.package }}
-#      run: swift test -v
-#
+    - name: Build and test
+      run: scripts/ci.sh all ${{ matrix.package }}

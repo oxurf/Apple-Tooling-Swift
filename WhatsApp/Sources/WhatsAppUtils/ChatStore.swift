@@ -1,5 +1,7 @@
 import ArgumentParser
+import CLIKit
 import CSQLite
+import ChatKit
 import Foundation
 
 let appleEpoch = Date(timeIntervalSince1970: 978_307_200)
@@ -136,15 +138,6 @@ final class SQLiteDatabase {
     }
 }
 
-enum ToolError: Error, CustomStringConvertible {
-    case message(String)
-    var description: String {
-        switch self {
-        case .message(let value): return value
-        }
-    }
-}
-
 /// Which media files `--media` copies next to the transcripts.
 enum MediaMode: String {
     case off, images, all
@@ -172,9 +165,9 @@ struct MediaExport {
 
 func resolveDatabase(_ supplied: String?) throws -> URL {
     if let supplied {
-        let url = URL(fileURLWithPath: NSString(string: supplied).expandingTildeInPath)
+        let url = expandedURL(supplied)
         guard FileManager.default.fileExists(atPath: url.path) else {
-            throw ToolError.message("file not found: \(url.path)")
+            throw ToolError.message("database not found: \(url.path)")
         }
         return url
     }
@@ -191,7 +184,7 @@ func resolveDatabase(_ supplied: String?) throws -> URL {
         return match
     }
     throw ToolError.message(
-        "could not auto-detect ChatStorage.sqlite. Pass its path explicitly. "
+        "could not auto-detect ChatStorage.sqlite. Pass its path with --db. "
             + "If macOS reports Operation not permitted, grant Full Disk Access to your terminal."
     )
 }
@@ -320,79 +313,49 @@ func senderName(row: SQLiteRow, chat: SQLiteRow, pushNames: [String: String], me
 
 // MARK: - --party (chat selection)
 
-func fold(_ value: String) -> String {
-    value.folding(
-        options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil
-    )
-    .trimmingCharacters(in: .whitespacesAndNewlines)
-}
-
 /// Picks exactly one chat for `--party`. Matches the chat name, the phone number
 /// (digits only, so "+34 600 11 22 33" works) or the JID. An exact match wins over a
 /// partial one; if several chats still match, the user is asked to be more specific.
-func selectChat(_ chats: [SQLiteRow], party: String, pushNames: [String: String]) throws
-    -> SQLiteRow
-{
+func selectChat(_ chats: [Chat], party: String) throws -> Chat {
     let needle = fold(party)
     guard !needle.isEmpty else { throw ToolError.message("--party needs a non-empty value") }
     let digits = String(party.filter(\.isNumber))
     let looksLikePhone =
         !digits.isEmpty && party.allSatisfy { $0.isNumber || " +-().".contains($0) }
 
-    func isExact(_ chat: SQLiteRow) -> Bool {
-        let jid = chat.text("ZCONTACTJID") ?? ""
-        let user =
-            jid.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).first.map(
-                String.init) ?? ""
-        if fold(chatTitle(chat, pushNames: pushNames)) == needle || fold(jid) == needle
-            || fold(user) == needle
-        {
-            return true
-        }
-        return looksLikePhone && user == digits
+    func user(_ chat: Chat) -> String {
+        chat.id.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).first
+            .map(String.init) ?? ""
     }
-    func isPartial(_ chat: SQLiteRow) -> Bool {
-        let jid = chat.text("ZCONTACTJID") ?? ""
-        if fold(chatTitle(chat, pushNames: pushNames)).contains(needle)
-            || fold(jid).contains(needle)
-        {
-            return true
-        }
-        let user =
-            jid.split(separator: "@", maxSplits: 1, omittingEmptySubsequences: false).first.map(
-                String.init) ?? ""
-        return looksLikePhone && user.contains(digits)
+    func isExact(_ chat: Chat) -> Bool {
+        [chat.title, chat.id, user(chat)].contains { fold($0) == needle }
+            || looksLikePhone && user(chat) == digits
+    }
+    func isPartial(_ chat: Chat) -> Bool {
+        [chat.title, chat.id].contains { fold($0).contains(needle) }
+            || looksLikePhone && user(chat).contains(digits)
     }
 
-    var matches = chats.filter(isExact)
-    if matches.isEmpty { matches = chats.filter(isPartial) }
-
-    if matches.count == 1 { return matches[0] }
-    if matches.isEmpty {
-        throw ToolError.message(
-            "no chat matches '\(party)'. Run without --party to see every chat.")
-    }
-    var message = "'\(party)' matches \(matches.count) chats:\n"
-    for chat in matches.prefix(10) {
-        message +=
-            "  - \(chatTitle(chat, pushNames: pushNames))  [\(chat.text("ZCONTACTJID") ?? "?")]\n"
-    }
-    if matches.count > 10 { message += "  ... and \(matches.count - 10) more\n" }
-    message += "Use a longer name, the phone number, or the full JID to pick one."
-    throw ToolError.message(message)
+    let exact = chats.filter(isExact)
+    return try ChatMatch.one(
+        exact.isEmpty ? chats.filter(isPartial) : exact, party: party,
+        hint: "Use a longer name, the phone number, or the full JID to pick one.")
 }
 
 // MARK: - Store
 
-struct Chat {
+struct Chat: ChatInfo {
     let title: String
+    /// The JID.
     let id: String
     let type: String
     let row: SQLiteRow
 }
 
-struct StoreOptions: ParsableArguments {
-    @Option(help: "Path to ChatStorage.sqlite (auto-detected if omitted).")
+struct StoreOptions: ChatSourceOptions {
+    static let appName = "WhatsApp"
+
+    @Option(help: ArgumentHelp("Path to ChatStorage.sqlite (auto-detected if omitted).", valueName: "path"))
     var db: String?
 
     @Flag(help: "Include status/broadcast pseudo-chats.")
@@ -402,7 +365,7 @@ struct StoreOptions: ParsableArguments {
 }
 
 /// Reads a private snapshot of the database, removed again on deinit.
-final class ChatStore {
+final class ChatStore: ChatDatabase {
     /// The original database (media files live next to it).
     let source: URL
     let database: SQLiteDatabase
@@ -450,8 +413,7 @@ final class ChatStore {
     }
 
     func select(_ chats: [Chat], party: String) throws -> Chat {
-        let row = try selectChat(chats.map(\.row), party: party, pushNames: pushNames)
-        return chats.first { $0.row.int("Z_PK") == row.int("Z_PK") }!
+        try selectChat(chats, party: party)
     }
 
     /// Chronological.
