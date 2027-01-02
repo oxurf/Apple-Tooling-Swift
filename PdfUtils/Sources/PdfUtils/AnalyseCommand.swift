@@ -25,6 +25,7 @@ struct AnalyseCommand: ParsableCommand {
     var model = "gpt-5.4-mini"
 
     @OptionGroup var pseudonyms: PseudonymOptions
+    @OptionGroup var limits: InputLimitOptions
 
     func run() throws {
         _ = try AnalysisProviderRegistry.make(provider: provider, model: model)
@@ -39,7 +40,8 @@ struct AnalyseCommand: ParsableCommand {
         // Senders are file names here, and part of one ("budget") is an ordinary word.
         let analysis = AnalysisRun(
             question: question, subjects: try pseudonyms.resolvedSubjects(),
-            provider: provider, model: model, dryRun: pseudonyms.dryRun, partialNames: false)
+            provider: provider, model: model, dryRun: pseudonyms.dryRun, partialNames: false,
+            maxInputTokens: limits.maxInputTokens, chunking: !limits.noChunking)
         print(try analysis.output(for: Self.context(for: corpus.pages)))
         guard !pseudonyms.dryRun else { return }
         Log.info(

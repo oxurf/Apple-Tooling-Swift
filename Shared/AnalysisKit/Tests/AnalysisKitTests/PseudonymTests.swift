@@ -189,7 +189,7 @@ final class AnalysisRunTests: XCTestCase {
         let stub = StubProvider()
         let long = context((0..<6).map { _ in ("Lease", "Ana López", String(repeating: "word ", count: 1_000)) })
         let result = ConversationAnonymizer.anonymize(long)
-        _ = try ConversationAnalyzer(provider: stub, maxInputBytes: 12_000)
+        _ = try ConversationAnalyzer(provider: stub, maxInputTokens: 4_000)
             .answer(question: result.mask("Will Ana pay?"), about: result.context)
         XCTAssertGreaterThan(stub.questions.count, 2)
         for question in stub.questions {
@@ -209,6 +209,10 @@ final class AnalysisRunTests: XCTestCase {
             Participant 1 = Ana López
             Participant 2 = Me
             Conversation 1 = Lease
+
+            Size (estimated):
+            about 645 tokens; the limit of m is not known, so 50,000 is assumed; set it with --max-input-tokens
+            Fits in one request.
 
             Masked question:
             Will Participant 1 pay?

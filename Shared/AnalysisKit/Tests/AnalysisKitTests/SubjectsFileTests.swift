@@ -416,6 +416,10 @@ final class DryRunSectionTests: XCTestCase {
             Zoe, zoe@example.com
             Initech
 
+            Size (estimated):
+            about 631 tokens; the limit of m is not known, so 50,000 is assumed; set it with --max-input-tokens
+            Fits in one request.
+
             Masked question:
             What about Person 3?
 

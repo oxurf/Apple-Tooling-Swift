@@ -119,22 +119,22 @@ final class NotesTests: XCTestCase {
     }
 
     func testEveryRequestCarriesTheNotesWithinTheBudget() throws {
-        let budget = 12_000
-        let notes = ["Person 1: " + String(repeating: "é", count: 1_500)]
+        let budget = 4_000
+        let notes = ["Person 1: " + String(repeating: "é", count: 1_000)]
         let long = context((0..<30).map { _ in ("G", "Bob", String(repeating: "word ", count: 1_000)) }).with(notes: notes)
         let provider = RecordingProvider()
-        // Long enough for the summaries to need a reduction of their own.
-        provider.reply = String(repeating: "x", count: 400)
-        _ = try ConversationAnalyzer(provider: provider, maxInputBytes: budget).answer(question: "Q?", about: long)
+        // Long enough for the evidence to need condensing.
+        provider.reply = String(repeating: "x", count: 1_200)
+        _ = try ConversationAnalyzer(provider: provider, maxInputTokens: budget).answer(question: "Q?", about: long)
 
         let questions = provider.requests.map(\.question)
-        XCTAssertTrue(questions.contains { $0.hasPrefix("Extract facts") })
-        XCTAssertTrue(questions.contains { $0.hasPrefix("Combine these") })
+        XCTAssertTrue(questions.contains { $0.hasPrefix("This is part 1 of ") })
+        XCTAssertTrue(questions.contains { $0.hasPrefix("Condense this evidence") })
         XCTAssertEqual(questions.last, "Q?")
         for request in provider.requests {
             XCTAssertEqual(request.context.notes, notes)
             let prompt = OpenAIAnalysisProvider.prompt(question: request.question, about: request.context)
-            XCTAssertLessThanOrEqual(prompt.utf8.count, budget)
+            XCTAssertLessThanOrEqual(TokenEstimate.tokens(in: prompt), budget)
         }
     }
 
@@ -166,7 +166,7 @@ final class NotesTests: XCTestCase {
                 """))
         // Carla and Acme occur in a role only, and so are still part of what is sent.
         XCTAssertEqual(
-            report.components(separatedBy: "\n\nNotes from")[0],
+            report.components(separatedBy: "\n\nSize (estimated)")[0],
             """
             Mapping (real names; never sent):
             Person 1 = Ana

@@ -17,6 +17,8 @@ be built, installed, archived, and released independently.
 anonymisation and LLM adapters. `whatsapp-utils`, `messages-utils`, `mail-utils` and `pdf-utils` use it for
 their `analyse` commands. All four mask the question as well as the transcript, and accept `--subject`,
 `--subjects-file`, `--redact` and `--keep` to control pseudonyms and `--dry-run` to see what would be sent.
+A selection is sent whole if it fits in the model's input limit, and is split otherwise; `--max-input-tokens`
+and `--no-chunking` control that.
 
 ## Requirements
 
