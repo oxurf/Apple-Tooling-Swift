@@ -33,9 +33,9 @@ let run = AnalysisRun(
 print(try run.output(for: context))
 ```
 
-With `dryRun: true` the output is the mapping, the names sent in the clear, the subjects that were not
-found, the masked question and the masked transcript, and nothing is sent. Pass `partialNames: false` when senders are not people, as `pdf-utils` does for file
-names.
+With `dryRun: true` the output is the mapping, the names sent in the clear, the subjects that were
+not found, the notes, the masked question and the masked transcript, and nothing is sent. Pass
+`partialNames: false` when senders are not people, as `pdf-utils` does for file names.
 
 Commands take `--subject`, `--subjects-file`, `--redact`, `--keep` and `--dry-run` from `PseudonymOptions`:
 
@@ -43,6 +43,10 @@ Commands take `--subject`, `--subjects-file`, `--redact`, `--keep` and `--dry-ru
 @OptionGroup var pseudonyms: PseudonymOptions
 // subjects: try pseudonyms.resolvedSubjects(), dryRun: pseudonyms.dryRun
 ```
+
+Pass `me:`, the sender label of the user's own messages, so that the model knows who "I" is. That and
+the roles of the subjects that occur in the transcript or question are sent as `ConversationContext.notes`,
+before the transcript and with every request.
 
 To call a provider yourself, use `ConversationAnonymizer.anonymize` and always send
 `result.mask(question)`, never the original question: `ConversationAnalyzer` repeats it in every

@@ -152,7 +152,7 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | `--subjects-file <path>` | JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
 | `--redact <term>` | Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
 | `--keep <name>` | Send a name in the clear in this run. Repeatable. |
-| `--dry-run` | Print the mapping, masked question and masked transcript. No API call or key. |
+| `--dry-run` | Print the mapping, notes, masked question and masked transcript. No API call or key. |
 
 ### `export` options
 
@@ -375,8 +375,9 @@ example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 | LLM answers | Person 1 promised to pay. |
 | You see | Ana López promised to pay. |
 
-`--dry-run` prints the mapping, the masked question and the masked transcript, then stops. It calls no
-API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you save it.
+`--dry-run` prints the mapping, the notes, the masked question and the masked transcript, then
+stops. It calls no API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care
+where you save it.
 
 ```sh
 mail-utils analyse --party alice@example.com --dry-run \
@@ -407,7 +408,7 @@ on-device and best-effort: it misses many names, especially lowercase ones, so c
 | `name` | Required. Shown in the answer. Sent only if `keep` is true. |
 | `aliases` | Other identifiers, as in `--subject`, but commas are allowed. |
 | `type` | `person` (default) becomes `Person N`; `entity` becomes `Entity N`. |
-| `role` | Who the subject is to you. Checked but not used or sent yet. |
+| `role` | Who the subject is to you. Sent to the provider, after masking. See [Notes](#notes-sent-with-the-question). |
 | `keep` | `true` sends `name` in the clear and replaces every alias with it. Default `false`. |
 
 - An entity matches only in full: "Project" does not stand for "Project Falcon".
@@ -425,6 +426,24 @@ chmod 600 ~/Private/people.json
 mail-utils analyse --party alice@example.com --subjects-file ~/Private/people.json --dry-run \
   -q 'What did Ana say about Falcon?'
 ```
+
+### Notes sent with the question
+
+Before the transcript, the model gets short notes:
+
+```
+Notes from the user (first person means the user):
+- Participant 2 is the user who is asking the question.
+- Person 1: my landlord
+```
+
+- With `--my-address`, which of the participants is you. Without it, the model cannot tell, and a question
+  like "What did I promise?" has no clear answer.
+- A `role` is sent only if its subject appears in the selection or in the question.
+- Names in a role are masked like those in the question, so "Ana's sister" does not reveal Ana.
+
+**Roles are sent to the provider, and a role can identify someone by itself** ("the mayor of Siena"). Keep
+them general, and check the notes with `--dry-run`.
 
 ### Overrides for one run
 
@@ -452,8 +471,8 @@ mail-utils analyse --party alice@example.com --subjects-file ~/Private/people.js
 ## Privacy and safety
 
 - **Read-only.** The `Envelope Index` database (plus its `-wal` / `-shm` files) is copied to a temporary folder and read from there. Mail's live database is never opened, locked or checkpointed. The copy is deleted afterwards.
-- **Local by default.** Only `analyse` uses the network; it sends pseudonymised text to the selected
-  provider.
+- **Local by default.** Only `analyse` uses the network; it sends pseudonymised text, and any roles from
+  a subjects file, to the selected provider.
 - **Analysis privacy.** Pseudonymisation reduces direct identifiers but does not guarantee anonymity; message content and context can still identify people.
 - **Safe to open.** HTML exports contain no scripts or remote content, and the sender's own HTML is never rendered.
 - **Sensitive output.** Exports contain private correspondence (including other people's emails). Store and share them accordingly.

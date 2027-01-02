@@ -26,7 +26,7 @@ public struct PseudonymOptions: ParsableArguments {
             "Send this name in the clear in this run. Repeatable.", valueName: "name"))
     public var keep: [String] = []
 
-    @Flag(help: "Print the mapping (with real names), masked question and masked transcript. Sends nothing and needs no API key.")
+    @Flag(help: "Print the mapping (with real names), notes, masked question and masked transcript. Sends nothing and needs no API key.")
     public var dryRun = false
 
     public init() {}

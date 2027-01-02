@@ -11,6 +11,8 @@ public enum ConversationAnonymizer {
         public let mapping: [(pseudonym: String, originals: [String])]
         /// Every subject with what replaces its identifiers: a pseudonym, or its name if kept.
         let subjects: [(subject: AnalysisSubject, pseudonym: String)]
+        /// What each sender label was replaced by.
+        let senders: [String: String]
         /// The replacements that occur in the masked transcript.
         let used: Set<String>
         private let masker: Masker
@@ -30,18 +32,21 @@ public enum ConversationAnonymizer {
             }.map(\.masked).joined()
         }
 
-        func maskedQuestion(_ question: String) throws -> MaskedQuestion {
-            let (pieces, lowercased) = try masker.maskQuestion(question)
+        /// - Parameter place: where the text is, for error messages. Roles are masked like questions.
+        func maskedQuestion(_ question: String, in place: String = "the question") throws -> MaskedQuestion {
+            let (pieces, lowercased) = try masker.maskQuestion(question, in: place)
             return MaskedQuestion(pieces: pieces, lowercasedNames: lowercased)
         }
 
         fileprivate init(
             context: ConversationContext, mapping: [(pseudonym: String, originals: [String])],
-            subjects: [(subject: AnalysisSubject, pseudonym: String)], used: Set<String>, masker: Masker
+            subjects: [(subject: AnalysisSubject, pseudonym: String)], senders: [String: String],
+            used: Set<String>, masker: Masker
         ) {
             self.context = context
             self.mapping = mapping
             self.subjects = subjects
+            self.senders = senders
             self.used = used
             self.masker = masker
             pseudonymExpression = Masker.expression(for: mapping.map(\.pseudonym))
@@ -121,7 +126,7 @@ public enum ConversationAnonymizer {
                 conversationName: "selected conversation",
                 entries: entries),
             mapping: subjectMapping + participantMapping + conversationMapping,
-            subjects: named, used: used, masker: masker)
+            subjects: named, senders: participants, used: used, masker: masker)
     }
 
     /// Numbers people and entities separately. A kept subject goes by its own name and uses no number.
@@ -255,7 +260,7 @@ struct Masker {
         redactPhones(in: maskLabels(in: text))
     }
 
-    func maskQuestion(_ question: String) throws -> (pieces: [TextPiece], lowercased: [String]) {
+    func maskQuestion(_ question: String, in place: String) throws -> (pieces: [TextPiece], lowercased: [String]) {
         var lowercased: [String] = []
         var ambiguity: AnalysisKitError?
         let pieces = Self.substitute(in: maskLabels(in: question), with: partialExpression) { match in
@@ -267,7 +272,7 @@ struct Masker {
             if people.count > 1, ambiguity == nil {
                 let matches = people.map { "  - \($0.name)" }.joined(separator: "\n")
                 ambiguity = .message(
-                    "'\(match)' in the question matches several people:\n\(matches)\nUse a full name.")
+                    "'\(match)' in \(place) matches several people:\n\(matches)\nUse a full name.")
             }
             return people[0].pseudonym
         }

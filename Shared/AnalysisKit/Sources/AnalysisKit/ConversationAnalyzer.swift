@@ -28,15 +28,14 @@ public struct ConversationAnalyzer {
         var summaries = try chunks(of: conversation, for: summaryQuestion).map { chunk in
             try provider.answer(
                 question: summaryQuestion,
-                about: contextWith(chunk, source: conversation.sourceName, name: conversation.conversationName))
+                about: conversation.with(entries: chunk))
         }
 
         let reductionQuestion = """
         Combine these intermediate notes into concise, non-redundant evidence for answering the user's question. Preserve dates, decisions, commitments, amounts and speaker attribution. Use at most 150 words. Do not invent details. The user's question is: \(question)
         """
         for _ in 0..<8 {
-            let combined = summaryContext(summaries, source: conversation.sourceName,
-                                          name: conversation.conversationName)
+            let combined = conversation.with(entries: summaryEntries(summaries, name: conversation.conversationName))
             if estimatedInputBytes(question: question, context: combined) <= maxInputBytes {
                 return try provider.answer(question: question, about: combined)
             }
@@ -45,8 +44,7 @@ public struct ConversationAnalyzer {
             let next = try reductionChunks.map { chunk in
                 try provider.answer(
                     question: reductionQuestion,
-                    about: contextWith(chunk, source: conversation.sourceName,
-                                       name: conversation.conversationName))
+                    about: conversation.with(entries: chunk))
             }
             let oldBytes = summaries.reduce(0) { $0 + $1.utf8.count }
             let newBytes = next.reduce(0) { $0 + $1.utf8.count }
@@ -61,11 +59,9 @@ public struct ConversationAnalyzer {
     }
 
     private func chunks(of context: ConversationContext, for question: String) throws -> [[ConversationEntry]] {
-        let emptyContext = ConversationContext(
-            sourceName: context.sourceName, conversationName: context.conversationName, entries: [])
-        let available = maxInputBytes - estimatedInputBytes(question: question, context: emptyContext) - 256
+        let available = maxInputBytes - estimatedInputBytes(question: question, context: context.with(entries: [])) - 256
         guard available > 1_024 else {
-            throw AnalysisKitError.message("the question and prompt leave too little space for conversation text.")
+            throw AnalysisKitError.message("the question, notes and prompt leave too little space for conversation text.")
         }
 
         var result: [[ConversationEntry]] = []
@@ -82,9 +78,7 @@ public struct ConversationAnalyzer {
                 let item = ConversationEntry(timestamp: entry.timestamp, conversation: entry.conversation,
                                              sender: entry.sender, text: fragment)
                 let candidate = current + [item]
-                let candidateContext = ConversationContext(sourceName: context.sourceName,
-                                                           conversationName: context.conversationName,
-                                                           entries: candidate)
+                let candidateContext = context.with(entries: candidate)
                 if !current.isEmpty && estimatedInputBytes(question: question, context: candidateContext) > maxInputBytes {
                     result.append(current)
                     current = [item]
@@ -118,7 +112,7 @@ public struct ConversationAnalyzer {
 
     private func estimatedInputBytes(question: String, context: ConversationContext) -> Int {
         2_048 + question.utf8.count + context.sourceName.utf8.count
-            + context.conversationName.utf8.count
+            + context.conversationName.utf8.count + (context.notesBlock?.utf8.count ?? 0)
             + context.entries.reduce(0) { $0 + renderedEntryBytes($1) }
     }
 
@@ -128,20 +122,9 @@ public struct ConversationAnalyzer {
             + entry.text.utf8.count + 1
     }
 
-    private func contextWith(_ entries: [ConversationEntry], source: String, name: String) -> ConversationContext {
-        ConversationContext(
-            sourceName: source,
-            conversationName: name,
-            entries: entries)
-    }
-
-    private func summaryContext(_ summaries: [String], source: String, name: String) -> ConversationContext {
-        ConversationContext(
-            sourceName: source,
-            conversationName: name,
-            entries: summaries.enumerated().map { index, summary in
-                ConversationEntry(timestamp: nil, conversation: name, sender: "Summary \(index + 1)",
-                                  text: summary)
-            })
+    private func summaryEntries(_ summaries: [String], name: String) -> [ConversationEntry] {
+        summaries.enumerated().map { index, summary in
+            ConversationEntry(timestamp: nil, conversation: name, sender: "Summary \(index + 1)", text: summary)
+        }
     }
 }

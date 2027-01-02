@@ -80,9 +80,11 @@ struct AnalyseCommand: ParsableCommand {
             sourceName: "Mail",
             conversationName: loaded.parties.isEmpty ? "all selected threads (\(loaded.threads.count))" : loaded.parties.joined(separator: ", "),
             entries: entries)
+        // Without --my-address nobody is labelled as the user, and a sender could be called "Me".
+        let me = report.myAddresses.isEmpty ? nil : report.me ?? "Me"
         let analysis = AnalysisRun(
             question: question, subjects: try pseudonyms.resolvedSubjects(),
-            provider: provider, model: model, dryRun: pseudonyms.dryRun)
+            provider: provider, model: model, dryRun: pseudonyms.dryRun, me: me)
         print(try analysis.output(for: context))
         if !pseudonyms.dryRun {
             Log.info("Analysed \(entries.count) email message(s) across \(loaded.threads.count) thread(s) with \(provider) / \(model).")

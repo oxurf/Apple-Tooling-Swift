@@ -64,7 +64,7 @@ struct AnalyseCommand: ParsableCommand {
             entries: entries)
         let analysis = AnalysisRun(
             question: question, subjects: try pseudonyms.resolvedSubjects(),
-            provider: provider, model: model, dryRun: pseudonyms.dryRun)
+            provider: provider, model: model, dryRun: pseudonyms.dryRun, me: selection.me)
         print(try analysis.output(for: conversation))
         if !pseudonyms.dryRun {
             Log.info("Analysed \(selectedMessageCount) text messages across \(chats.count) chat(s) with \(provider) / \(model).")

@@ -9,7 +9,7 @@ public struct AnalysisSubject: Equatable {
     public let name: String
     public let aliases: [String]
     public let kind: Kind
-    /// What the subject is to the user, such as "my landlord".
+    /// What the subject is to the user, such as "my landlord". Sent, after masking.
     public let role: String?
     /// Whether `name` is sent in the clear. `aliases` are still replaced, by `name`.
     public private(set) var keep: Bool

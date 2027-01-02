@@ -44,7 +44,7 @@ pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODE
 | `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
 | `--redact TERM` | `analyse`: Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
 | `--keep NAME` | `analyse`: Send a name in the clear in this run. Repeatable. |
-| `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
+| `--dry-run` | `analyse`: Print the mapping, notes, masked question and masked transcript. No API call or key. |
 
 ## Which files are read
 
@@ -108,8 +108,9 @@ example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 | LLM answers | Person 1 promised to pay. |
 | You see | Ana López promised to pay. |
 
-`--dry-run` prints the mapping, the masked question and the masked text, then stops. It calls no
-API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you save it.
+`--dry-run` prints the mapping, the notes, the masked question and the masked text, then stops. It
+calls no API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you
+save it.
 
 ```sh
 pdf-utils analyse --path ~/Documents/contracts --dry-run \
@@ -139,7 +140,7 @@ on-device and best-effort: it misses many names, especially lowercase ones, so c
 | `name` | Required. Shown in the answer. Sent only if `keep` is true. |
 | `aliases` | Other identifiers, as in `--subject`, but commas are allowed. |
 | `type` | `person` (default) becomes `Person N`; `entity` becomes `Entity N`. |
-| `role` | Who the subject is to you. Checked but not used or sent yet. |
+| `role` | Who the subject is to you. Sent to the provider, after masking. See [Notes](#notes-sent-with-the-question). |
 | `keep` | `true` sends `name` in the clear and replaces every alias with it. Default `false`. |
 
 - An entity matches only in full: "Project" does not stand for "Project Falcon".
@@ -156,6 +157,21 @@ chmod 600 ~/Private/people.json
 pdf-utils analyse --path ~/Documents/contracts --subjects-file ~/Private/people.json --dry-run \
   -q 'What did Ana say about Falcon?'
 ```
+
+### Notes sent with the question
+
+Before the text, the model gets the roles from your subjects file:
+
+```
+Notes from the user (first person means the user):
+- Person 1: my landlord
+```
+
+- A `role` is sent only if its subject appears in the selection or in the question.
+- Names in a role are masked like those in the question, so "Ana's sister" does not reveal Ana.
+
+**Roles are sent to the provider, and a role can identify someone by itself** ("the mayor of Siena"). Keep
+them general, and check the notes with `--dry-run`.
 
 ### Overrides for one run
 

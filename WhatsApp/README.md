@@ -130,7 +130,7 @@ SELECTION: [--db PATH] [--include-status] [--party NAME] [--from DATE] [--to DAT
 | `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
 | `--redact TERM` | `analyse`: Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
 | `--keep NAME` | `analyse`: Send a name in the clear in this run. Repeatable. |
-| `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
+| `--dry-run` | `analyse`: Print the mapping, notes, masked question and masked transcript. No API call or key. |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
 
@@ -192,8 +192,9 @@ example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 | LLM answers | Person 1 promised to pay. |
 | You see | Ana López promised to pay. |
 
-`--dry-run` prints the mapping, the masked question and the masked transcript, then stops. It calls no
-API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you save it.
+`--dry-run` prints the mapping, the notes, the masked question and the masked transcript, then
+stops. It calls no API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care
+where you save it.
 
 ```sh
 whatsapp-utils analyse --party "Ana" --dry-run \
@@ -227,7 +228,7 @@ adapter, leaving other providers and message sources to implement the same small
 | `name` | Required. Shown in the answer. Sent only if `keep` is true. |
 | `aliases` | Other identifiers, as in `--subject`, but commas are allowed. |
 | `type` | `person` (default) becomes `Person N`; `entity` becomes `Entity N`. |
-| `role` | Who the subject is to you. Checked but not used or sent yet. |
+| `role` | Who the subject is to you. Sent to the provider, after masking. See [Notes](#notes-sent-with-the-question). |
 | `keep` | `true` sends `name` in the clear and replaces every alias with it. Default `false`. |
 
 - An entity matches only in full: "Project" does not stand for "Project Falcon".
@@ -245,6 +246,23 @@ chmod 600 ~/Private/people.json
 whatsapp-utils analyse --party "Ana" --subjects-file ~/Private/people.json --dry-run \
   -q 'What did Ana say about Falcon?'
 ```
+
+### Notes sent with the question
+
+Before the transcript, the model gets short notes:
+
+```
+Notes from the user (first person means the user):
+- Participant 2 is the user who is asking the question.
+- Person 1: my landlord
+```
+
+- Which of the participants is you, if you sent a message in the selection, so that "What did I promise?" works.
+- A `role` is sent only if its subject appears in the selection or in the question.
+- Names in a role are masked like those in the question, so "Ana's sister" does not reveal Ana.
+
+**Roles are sent to the provider, and a role can identify someone by itself** ("the mayor of Siena"). Keep
+them general, and check the notes with `--dry-run`.
 
 ### Overrides for one run
 
@@ -578,8 +596,8 @@ With `--media`, the same setting decides the timestamp in the copied files' name
   ever read by the file copy.
 - **Media is copied, never moved.** With `--media`, files in WhatsApp's `Message/Media` folder are
   only read; the copies are written to the output directory.
-- **Local by default.** Only `analyse` uses the network; it sends pseudonymised text and the masked
-  question to the selected provider, and nothing with `--dry-run`. `topics` uses on-device
+- **Local by default.** Only `analyse` uses the network; it sends pseudonymised text, the masked
+  question and any roles from a subjects file to the selected provider, and nothing with `--dry-run`. `topics` uses on-device
   NaturalLanguage models, and `--media` never downloads anything.
 - **Sensitive output.** Transcripts, stats and topic reports contain private conversations
   (including other people's messages), and the `_media` folders contain their photos, videos and
