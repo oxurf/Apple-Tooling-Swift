@@ -33,8 +33,11 @@ let run = AnalysisRun(
 print(try run.output(for: context))
 ```
 
+Commands take `--max-input-tokens` and `--no-chunking` from `InputLimitOptions`, and pass them as
+`maxInputTokens:` and `chunking:`.
+
 With `dryRun: true` the output is the mapping, the names sent in the clear, the subjects that were
-not found, the notes, the masked question and the masked transcript, and nothing is sent. Pass
+not found, the estimated size, the notes, the masked question and the masked transcript, and nothing is sent. Pass
 `partialNames: false` when senders are not people, as `pdf-utils` does for file names.
 
 Commands take `--subject`, `--subjects-file`, `--redact`, `--keep` and `--dry-run` from `PseudonymOptions`:
@@ -50,7 +53,7 @@ before the transcript and with every request.
 
 To call a provider yourself, use `ConversationAnonymizer.anonymize` and always send
 `result.mask(question)`, never the original question: `ConversationAnalyzer` repeats it in every
-chunk summary prompt.
+evidence extraction prompt.
 
 ## Masking rules
 
@@ -69,10 +72,7 @@ names, except one that is a sender. "Me" is never replaced in text.
 
 ## Providers
 
-The OpenAI adapter reads `OPENAI_API_KEY` from the environment. `ConversationAnalyzer` sends small
-conversations in one request; it splits larger ones into bounded requests, summarizes each chunk
-against the user's question, and asks for a final answer from those summaries. This avoids model
-input limits at the cost of additional API calls for large selections. In zsh, use a silent prompt so the
+The OpenAI adapter reads `OPENAI_API_KEY` from the environment. In zsh, use a silent prompt so the
 key does not echo or enter shell history:
 
 ```zsh
@@ -85,4 +85,19 @@ unset OPENAI_API_KEY
 
 New backends can conform to
 `ConversationAnalysisProvider` and be added to `AnalysisProviderRegistry` without changing source
-database adapters.
+database adapters. Return the model's limit from `maxInputTokens`, and use `ConversationContext.stage`
+to word the prompt, as `OpenAIAnalysisProvider.prompt` does.
+
+## Large conversations
+
+`ConversationAnalyzer` sends a conversation whole if its estimated size fits in the input limit:
+`--max-input-tokens`, else the provider's `maxInputTokens`, else 50,000 tokens. Otherwise it:
+
+1. splits between conversations, else between days, else between entries; only an entry too large on
+   its own is cut, between words
+2. extracts evidence for the question from each part (`.extract`), with dates, speakers and quotes
+3. condenses the evidence only if it does not fit in one request (`.condense`)
+4. answers from the evidence (`.answerFromEvidence`), and tells the model that it is not the transcript
+
+`OpenAIModelLimits` lists the limits of OpenAI models; add new models there. `TokenEstimate` is a local
+approximation that errs on the high side, so no tokenizer is needed.

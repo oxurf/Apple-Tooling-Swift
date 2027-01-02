@@ -115,8 +115,8 @@ mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
 mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--dry-run] [-q|--question QUESTION]
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--dry-run] QUESTION  # legacy form
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] [-q|--question QUESTION]
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] QUESTION  # legacy form
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
@@ -154,7 +154,9 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | `--subjects-file <path>` | JSON files of people and entities to mask or keep. Takes several, such as `./*.json`. Repeatable. See [Subjects file](#subjects-file). |
 | `--redact <term>` | Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
 | `--keep <name>` | Send a name in the clear in this run. Repeatable. |
-| `--dry-run` | Print the mapping, notes, masked question and masked transcript. No API call or key. |
+| `--max-input-tokens <number>` | Most input tokens per request, instead of the model's own limit. See [Large selections](#large-selections). |
+| `--no-chunking` | Stop with an error if the selection does not fit in one request, instead of splitting it. |
+| `--dry-run` | Print the mapping, estimated size, notes, masked question and masked transcript. No API call or key. |
 
 ### `export` options
 
@@ -347,10 +349,32 @@ direct identifiers but cannot guarantee anonymity because message content can st
 Attachments are not included. If an `.emlx` body is unavailable, the Mail database snippet is used
 when present.
 
-Large selections are split into bounded requests. The command summarizes the chunks and asks for a
-final answer over those summaries. This can make several API calls and increase runtime and usage.
 Narrow the selection with `--mailbox`, `--party`, `--from` or `--to` to reduce the amount sent. The
 resulting pseudonymised text is handled under the provider's data policies.
+
+### Large selections
+
+The whole selection is sent in one request if it fits in the model's input limit, which is known for
+current OpenAI models (272,000 tokens for the default `gpt-5.4-mini`). For any other model 50,000
+tokens are assumed; set the real limit with `--max-input-tokens`.
+
+A larger selection is split between threads or days where possible. The model extracts dated evidence with
+short quotes from each part, and then answers from that evidence. A warning says so, because details
+can be lost: the answer is no longer based on the full text.
+
+- To avoid splitting, narrow the selection with `--mailbox`, `--party`, `--from` or `--to`, or choose a model with a larger limit.
+- `--no-chunking` stops with an error instead of splitting.
+- A lower `--max-input-tokens` forces smaller parts. Try it for questions that need a complete list,
+  as models can overlook details in very long inputs. It also helps if a request exceeds your
+  account's tokens per minute.
+- `--dry-run` shows the estimated size and the number of parts.
+
+Some models with a limit above 272,000 tokens charge more for the whole request once it exceeds that
+size. `--max-input-tokens 272000` stays below it.
+
+```zsh
+mail-utils analyse --party alice@example.com --no-chunking --dry-run -q 'What was agreed?'
+```
 
 ### Masking people and checking what is sent
 
@@ -377,7 +401,7 @@ example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 | LLM answers | Person 1 promised to pay. |
 | You see | Ana López promised to pay. |
 
-`--dry-run` prints the mapping, the notes, the masked question and the masked transcript, then
+`--dry-run` prints the mapping, the estimated size, the notes, the masked question and the masked transcript, then
 stops. It calls no API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care
 where you save it.
 

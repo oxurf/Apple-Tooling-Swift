@@ -99,8 +99,8 @@ messages-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first]
 messages-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 messages-utils stats   [SELECTION]
 messages-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
-messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--dry-run] [-q|--question QUESTION]
-messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--dry-run] QUESTION  # legacy form
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] [-q|--question QUESTION]
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH...]... [--redact TERM]... [--keep NAME]... [--max-input-tokens N] [--no-chunking] [--dry-run] QUESTION  # legacy form
 
 SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -123,7 +123,9 @@ SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--u
 | `--subjects-file PATH` | `analyse`: JSON files of people and entities to mask or keep. Takes several, such as `./*.json`. Repeatable. See [Subjects file](#subjects-file). |
 | `--redact TERM` | `analyse`: Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
 | `--keep NAME` | `analyse`: Send a name in the clear in this run. Repeatable. |
-| `--dry-run` | `analyse`: Print the mapping, notes, masked question and masked transcript. No API call or key. |
+| `--max-input-tokens N` | `analyse`: Most input tokens per request, instead of the model's own limit. See [Large selections](#large-selections). |
+| `--no-chunking` | `analyse`: Stop with an error if the selection does not fit in one request, instead of splitting it. |
+| `--dry-run` | `analyse`: Print the mapping, estimated size, notes, masked question and masked transcript. No API call or key. |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
 
@@ -338,13 +340,35 @@ unset OPENAI_API_KEY
 The silent prompt keeps the key out of shell history and does not echo it while you type. The key is
 read from `OPENAI_API_KEY` and is not stored or passed as a CLI argument. Unset the variable when
 finished. Before sending, `AnalysisKit` pseudonymises conversation and participant labels and
-replaces matching labels, emails, phone numbers and URLs in message text and in the question. Oversized selections are
-split into bounded requests, summarized, then used for a final answer; this can make several API
-calls and increase runtime and usage. Narrow the selection with `--from`, `--to` or `--party` to
+replaces matching labels, emails, phone numbers and URLs in message text and in the question. Narrow the selection with `--from`, `--to` or `--party` to
 reduce the amount sent. The pseudonyms in the answer are restored locally;
 email, phone and URL placeholders remain redacted. Dates remain available. This reduces direct
 identifiers but cannot guarantee anonymity, because content and context can still identify people.
 Attachments without text are not included.
+
+### Large selections
+
+The whole selection is sent in one request if it fits in the model's input limit, which is known for
+current OpenAI models (272,000 tokens for the default `gpt-5.4-mini`). For any other model 50,000
+tokens are assumed; set the real limit with `--max-input-tokens`.
+
+A larger selection is split between conversations or days where possible. The model extracts dated evidence with
+short quotes from each part, and then answers from that evidence. A warning says so, because details
+can be lost: the answer is no longer based on the full text.
+
+- To avoid splitting, narrow the selection with `--from`, `--to` or `--party`, or choose a model with a larger limit.
+- `--no-chunking` stops with an error instead of splitting.
+- A lower `--max-input-tokens` forces smaller parts. Try it for questions that need a complete list,
+  as models can overlook details in very long inputs. It also helps if a request exceeds your
+  account's tokens per minute.
+- `--dry-run` shows the estimated size and the number of parts.
+
+Some models with a limit above 272,000 tokens charge more for the whole request once it exceeds that
+size. `--max-input-tokens 272000` stays below it.
+
+```zsh
+messages-utils analyse --party "+39 333 123 4567" --no-chunking --dry-run -q 'What was agreed?'
+```
 
 ### Masking people and checking what is sent
 
@@ -371,7 +395,7 @@ example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 | LLM answers | Person 1 promised to pay. |
 | You see | Ana López promised to pay. |
 
-`--dry-run` prints the mapping, the notes, the masked question and the masked transcript, then
+`--dry-run` prints the mapping, the estimated size, the notes, the masked question and the masked transcript, then
 stops. It calls no API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care
 where you save it.
 

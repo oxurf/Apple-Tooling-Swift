@@ -24,6 +24,7 @@ struct AnalyseCommand: ParsableCommand {
     var model = "gpt-5.4-mini"
 
     @OptionGroup var pseudonyms: PseudonymOptions
+    @OptionGroup var limits: InputLimitOptions
 
     mutating func validate() throws {
         guard questionOption != nil || positionalQuestion != nil else {
@@ -84,7 +85,8 @@ struct AnalyseCommand: ParsableCommand {
         let me = report.myAddresses.isEmpty ? nil : report.me ?? "Me"
         let analysis = AnalysisRun(
             question: question, subjects: try pseudonyms.resolvedSubjects(),
-            provider: provider, model: model, dryRun: pseudonyms.dryRun, me: me)
+            provider: provider, model: model, dryRun: pseudonyms.dryRun, me: me,
+            maxInputTokens: limits.maxInputTokens, chunking: !limits.noChunking)
         print(try analysis.output(for: context))
         if !pseudonyms.dryRun {
             Log.info("Analysed \(entries.count) email message(s) across \(loaded.threads.count) thread(s) with \(provider) / \(model).")

@@ -23,6 +23,7 @@ struct AnalyseCommand: ParsableCommand {
     var model = "gpt-5.4-mini"
 
     @OptionGroup var pseudonyms: PseudonymOptions
+    @OptionGroup var limits: InputLimitOptions
 
     mutating func validate() throws {
         guard questionOption != nil || positionalQuestion != nil else {
@@ -61,7 +62,8 @@ struct AnalyseCommand: ParsableCommand {
             entries: entries)
         let analysis = AnalysisRun(
             question: question, subjects: try pseudonyms.resolvedSubjects(),
-            provider: provider, model: model, dryRun: pseudonyms.dryRun, me: selection.me)
+            provider: provider, model: model, dryRun: pseudonyms.dryRun, me: selection.me,
+            maxInputTokens: limits.maxInputTokens, chunking: !limits.noChunking)
         print(try analysis.output(for: context))
         if !pseudonyms.dryRun {
             Log.info("Analysed \(entries.count) text messages across \(chats.count) conversation(s) with \(provider) / \(model).")
