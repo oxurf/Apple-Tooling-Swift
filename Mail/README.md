@@ -115,8 +115,8 @@ mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
 mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH] [--dry-run] [-q|--question QUESTION]
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH] [--dry-run] QUESTION  # legacy form
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] [-q|--question QUESTION]
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] QUESTION  # legacy form
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
@@ -149,7 +149,7 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | `--provider` | LLM provider. Currently `openai`. |
 | `--model` | Model name. Default: `gpt-5.4-mini`. |
 | `--subject 'Name=alias,alias'` | Give all of a person's identifiers one pseudonym. Repeatable. |
-| `--subjects-file <path>` | JSON file of people and entities to mask or keep. See [Subjects file](#subjects-file). |
+| `--subjects-file <path>` | JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
 | `--dry-run` | Print the mapping, masked question and masked transcript. No API call or key. |
 
 ### `export` options
@@ -409,7 +409,8 @@ so check with `--dry-run` when it matters.
 
 - An entity matches only in full: "Project" does not stand for "Project Falcon".
   The exception is an entity that is also a sender, which then counts like any other sender.
-- `--subject` adds to the file. With the `name` of a file entry, it adds aliases to that entry.
+- Repeat `--subjects-file` to combine several files. Listing a subject in two of them is an error.
+- `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
 - Unknown keys, wrong types and empty names or aliases are errors.
 - With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
   under "Not found in this selection", which also reveals typos.

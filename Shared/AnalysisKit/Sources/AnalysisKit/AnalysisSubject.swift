@@ -46,7 +46,7 @@ public struct AnalysisSubject: Equatable {
         return subjects
     }
 
-    /// Adds `--subject` values to the entries of a subjects file. One with the name of a file
+    /// Adds `--subject` values to the entries of the subjects files. One with the name of a file
     /// entry adds its aliases to that entry; any other shared identifier is an error.
     static func merge(file: [AnalysisSubject], subjects: [AnalysisSubject]) throws -> [AnalysisSubject] {
         var merged = file

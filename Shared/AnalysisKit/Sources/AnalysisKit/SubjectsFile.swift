@@ -1,8 +1,27 @@
 import Foundation
 
-/// Reads the JSON file given to `--subjects-file`. Decoding is strict, because a misspelt key
+/// Reads the JSON files given to `--subjects-file`. Decoding is strict, because a misspelt key
 /// that was ignored would leave someone unmasked.
 enum SubjectsFile {
+    /// Combines several files. A subject listed in two of them is an error, even under the same
+    /// name, because the entries could disagree about `role` or `keep`.
+    static func load(paths: [String]) throws -> [AnalysisSubject] {
+        var files: [(path: String, subjects: [AnalysisSubject])] = []
+        for path in paths {
+            let subjects = try load(path: path)
+            for earlier in files {
+                do {
+                    try AnalysisSubject.checkConflicts(in: earlier.subjects + subjects)
+                } catch {
+                    throw AnalysisKitError.message(
+                        "subjects files '\(earlier.path)' and '\(path)': \(error.localizedDescription)")
+                }
+            }
+            files.append((path, subjects))
+        }
+        return files.flatMap(\.subjects)
+    }
+
     static func load(path: String) throws -> [AnalysisSubject] {
         // zsh does not expand the "~" of `--subjects-file=~/people.json`.
         let expanded = (path as NSString).expandingTildeInPath

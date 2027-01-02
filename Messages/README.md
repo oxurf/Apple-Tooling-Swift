@@ -99,8 +99,8 @@ messages-utils [export] [SELECTION] [-o|--output DIR] [--oldest-first]
 messages-utils list    [SELECTION] [--format table|tsv|json] [--sort first|last|count|name]
 messages-utils stats   [SELECTION]
 messages-utils topics  [SELECTION] --party NAME [-n|--limit N] [--lang CODE] [--ignore W1,W2]...
-messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH] [--dry-run] [-q|--question QUESTION]
-messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH] [--dry-run] QUESTION  # legacy form
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] [-q|--question QUESTION]
+messages-utils analyse [SELECTION] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] QUESTION  # legacy form
 
 SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--utc]
 ```
@@ -120,7 +120,7 @@ SELECTION: [--db PATH] [--party NAME] [--from DATE] [--to DATE] [--me NAME] [--u
 | `--lang`, `--ignore` | `topics`: language override, and nouns to skip. |
 | `--provider`, `--model` | `analyse`: LLM backend and model (defaults: `openai`, `gpt-5.4-mini`). |
 | `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
-| `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. See [Subjects file](#subjects-file). |
+| `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
 | `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
 
 `list` leaves out chats with no messages in the window. Its report goes to stdout and `Reading: ...` to stderr.
@@ -407,7 +407,8 @@ about them by name.
 
 - An entity matches only in full: "Project" does not stand for "Project Falcon".
   The exception is an entity that is also a sender, which then counts like any other sender.
-- `--subject` adds to the file. With the `name` of a file entry, it adds aliases to that entry.
+- Repeat `--subjects-file` to combine several files. Listing a subject in two of them is an error.
+- `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
 - Unknown keys, wrong types and empty names or aliases are errors.
 - With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
   under "Not found in this selection", which also reveals typos.

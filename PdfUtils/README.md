@@ -29,7 +29,7 @@ swift test
 
 ```
 pdf-utils topics  --path PATH [--path PATH]... [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH] [--dry-run] -q|--question QUESTION
+pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--dry-run] -q|--question QUESTION
 ```
 
 | Option | Meaning |
@@ -41,7 +41,7 @@ pdf-utils analyse --path PATH [--path PATH]... [--provider openai] [--model MODE
 | `-q`, `--question` | `analyse`: the question. |
 | `--provider`, `--model` | `analyse`: defaults are `openai` and `gpt-5.4-mini`. |
 | `--subject 'Name=alias,alias'` | `analyse`: Give all of a person's identifiers one pseudonym. Repeatable. |
-| `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. See [Subjects file](#subjects-file). |
+| `--subjects-file PATH` | `analyse`: JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
 | `--dry-run` | `analyse`: Print the mapping, masked question and masked transcript. No API call or key. |
 
 ## Which files are read
@@ -140,7 +140,8 @@ so check with `--dry-run` when it matters.
 | `keep` | `true` sends `name` in the clear and replaces every alias with it. Default `false`. |
 
 - An entity matches only in full: "Project" does not stand for "Project Falcon".
-- `--subject` adds to the file. With the `name` of a file entry, it adds aliases to that entry.
+- Repeat `--subjects-file` to combine several files. Listing a subject in two of them is an error.
+- `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
 - Unknown keys, wrong types and empty names or aliases are errors.
 - With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
   under "Not found in this selection", which also reveals typos.

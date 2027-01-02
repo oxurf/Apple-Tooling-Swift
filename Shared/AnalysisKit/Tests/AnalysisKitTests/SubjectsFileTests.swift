@@ -141,6 +141,37 @@ final class SubjectMergeTests: XCTestCase {
     }
 }
 
+final class SeveralSubjectsFilesTests: XCTestCase {
+    func testFilesCombineInOrderWithTheCommandLine() throws {
+        try withFile(#"[{"name": "Ana"}, {"name": "Falcon", "type": "entity"}]"#) { first in
+            try withFile(#"[{"name": "Bob"}]"#) { second in
+                let options = try PseudonymOptions.parse([
+                    "--subjects-file", first.path, "--subjects-file", second.path, "--subject", "Bob=B", "--subject", "Zoe",
+                ])
+                XCTAssertEqual(
+                    try options.resolvedSubjects(),
+                    [
+                        try AnalysisSubject(name: "Ana"), try AnalysisSubject(name: "Falcon", kind: .entity),
+                        try AnalysisSubject(name: "Bob", aliases: ["B"]), try AnalysisSubject(name: "Zoe"),
+                    ])
+            }
+        }
+    }
+
+    func testASubjectInTwoFilesIsAnErrorNamingBoth() throws {
+        try withFile(#"[{"name": "Ana López", "aliases": ["Ana"]}]"#) { first in
+            for json in [#"[{"name": "ana lópez", "keep": true}]"#, #"[{"name": "Ana Ruiz", "aliases": ["Ana"]}]"#] {
+                try withFile(json) { second in
+                    XCTAssertThrowsError(try SubjectsFile.load(paths: [first.path, second.path]), json) { error in
+                        XCTAssertTrue(error.localizedDescription.contains(first.path))
+                        XCTAssertTrue(error.localizedDescription.contains(second.path))
+                    }
+                }
+            }
+        }
+    }
+}
+
 final class EntityAndKeepTests: XCTestCase {
     private func anonymize(
         _ messages: [Message], _ subjects: [AnalysisSubject], partialNames: Bool = true

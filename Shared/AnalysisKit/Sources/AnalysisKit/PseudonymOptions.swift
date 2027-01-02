@@ -10,10 +10,11 @@ public struct PseudonymOptions: ParsableArguments {
     public var subjects: [String] = []
 
     @Option(
+        name: .customLong("subjects-file"),
         help: ArgumentHelp(
-            "JSON file of people and entities to mask, or to send in the clear. Combines with --subject.",
+            "JSON file of people and entities to mask, or to send in the clear. Repeatable. Combines with --subject.",
             valueName: "path"))
-    public var subjectsFile: String?
+    public var subjectsFiles: [String] = []
 
     @Flag(help: "Print the mapping (with real names), masked question and masked transcript. Sends nothing and needs no API key.")
     public var dryRun = false
@@ -25,10 +26,10 @@ public struct PseudonymOptions: ParsableArguments {
         _ = try resolvedSubjects()
     }
 
-    /// The subjects of the file, then those of `--subject`.
+    /// The subjects of the files in order, then those of `--subject`.
     public func resolvedSubjects() throws -> [AnalysisSubject] {
         try AnalysisSubject.merge(
-            file: subjectsFile.map(SubjectsFile.load(path:)) ?? [],
+            file: SubjectsFile.load(paths: subjectsFiles),
             subjects: AnalysisSubject.parse(subjects))
     }
 }
