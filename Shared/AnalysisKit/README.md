@@ -33,8 +33,20 @@ let run = AnalysisRun(
 print(try run.output(for: context))
 ```
 
-With `dryRun: true` the output is the mapping, masked question and masked transcript, and nothing is
-sent. Pass `partialNames: false` when senders are not people, as `pdf-utils` does for file names.
+With `dryRun: true` the output is the mapping, the names sent in the clear, the subjects that were
+not found, the notes, the masked question and the masked transcript, and nothing is sent. Pass
+`partialNames: false` when senders are not people, as `pdf-utils` does for file names.
+
+Commands take `--subject`, `--subjects-file`, `--redact`, `--keep` and `--dry-run` from `PseudonymOptions`:
+
+```swift
+@OptionGroup var pseudonyms: PseudonymOptions
+// subjects: try pseudonyms.resolvedSubjects(), dryRun: pseudonyms.dryRun
+```
+
+Pass `me:`, the sender label of the user's own messages, so that the model knows who "I" is. That and
+the roles of the subjects that occur in the transcript or question are sent as `ConversationContext.notes`,
+before the transcript and with every request.
 
 To call a provider yourself, use `ConversationAnonymizer.anonymize` and always send
 `result.mask(question)`, never the original question: `ConversationAnalyzer` repeats it in every
@@ -47,11 +59,13 @@ Text is masked in this order, and masked text is never scanned again:
 1. known email addresses and phone numbers (phones match by digits)
 2. other email addresses (`<EMAIL>`) and URLs (`<URL>`)
 3. full labels, longest first
-4. in questions only, capitalised partial names; an ambiguous one is an error
+4. in questions and roles only, capitalised partial names; an ambiguous one is an error
 5. other phone numbers (`<PHONE>`)
 
-If one label has several owners, a subject (`Person N`) wins over a participant (`Participant N`), and a
-participant over a conversation (`Conversation N`). "Me" is never replaced in text.
+If one label has several owners, a subject (`Person N`, `Entity N`, or its own name if kept) wins over a
+participant (`Participant N`), and a participant over a conversation (`Conversation N`). A conversation
+title that is an entity or a kept subject takes that subject's replacement. Entities have no partial
+names, except one that is a sender. "Me" is never replaced in text.
 
 ## Providers
 

@@ -23,15 +23,7 @@ struct AnalyseCommand: ParsableCommand {
     @Option(help: "Provider model name (default: gpt-5.4-mini).")
     var model = "gpt-5.4-mini"
 
-    @Option(
-        name: .customLong("subject"),
-        help: ArgumentHelp(
-            "Give one person's names, addresses and numbers a single pseudonym. Repeatable.",
-            valueName: "Name=alias,alias"))
-    var subjects: [String] = []
-
-    @Flag(help: "Print the mapping (with real names), masked question and masked transcript. Sends nothing and needs no API key.")
-    var dryRun = false
+    @OptionGroup var pseudonyms: PseudonymOptions
 
     mutating func validate() throws {
         guard questionOption != nil || positionalQuestion != nil else {
@@ -40,7 +32,6 @@ struct AnalyseCommand: ParsableCommand {
         guard questionOption == nil || positionalQuestion == nil else {
             throw ValidationError("Provide the question with --question or as a positional argument, not both.")
         }
-        _ = try AnalysisSubject.parse(subjects)
     }
 
     func run() throws {
@@ -89,11 +80,13 @@ struct AnalyseCommand: ParsableCommand {
             sourceName: "Mail",
             conversationName: loaded.parties.isEmpty ? "all selected threads (\(loaded.threads.count))" : loaded.parties.joined(separator: ", "),
             entries: entries)
+        // Without --my-address nobody is labelled as the user, and a sender could be called "Me".
+        let me = report.myAddresses.isEmpty ? nil : report.me ?? "Me"
         let analysis = AnalysisRun(
-            question: question, subjects: try AnalysisSubject.parse(subjects),
-            provider: provider, model: model, dryRun: dryRun)
+            question: question, subjects: try pseudonyms.resolvedSubjects(),
+            provider: provider, model: model, dryRun: pseudonyms.dryRun, me: me)
         print(try analysis.output(for: context))
-        if !dryRun {
+        if !pseudonyms.dryRun {
             Log.info("Analysed \(entries.count) email message(s) across \(loaded.threads.count) thread(s) with \(provider) / \(model).")
         }
         if missingBodies > 0 {

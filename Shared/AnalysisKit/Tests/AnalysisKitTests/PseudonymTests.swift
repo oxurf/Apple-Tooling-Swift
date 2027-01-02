@@ -83,7 +83,7 @@ final class QuestionMaskingTests: XCTestCase {
         XCTAssertEqual(try result.mask("Did Bob pay me? Me?"), "Did Participant 2 pay me? Me?")
     }
 
-    func testParticipantAliasWinsInAOneToOneChat() throws {
+    func testParticipantPseudonymWinsInAOneToOneChat() throws {
         let result = try anonymize([("Ana López", "Me", "Hi Ana López"), ("Ana López", "Ana López", "Hi")])
         XCTAssertEqual(result.context.entries[0].text, "Hi Participant 2")
         XCTAssertEqual(result.context.entries[0].conversation, "Conversation 1")
@@ -91,7 +91,7 @@ final class QuestionMaskingTests: XCTestCase {
         XCTAssertEqual(result.restore("Participant 2 in Conversation 1"), "Ana López in Ana López")
     }
 
-    func testAliasDigitsAreNotReadAsAPhoneNumber() throws {
+    func testPseudonymDigitsAreNotReadAsAPhoneNumber() throws {
         let result = try anonymize([("G", "Ana", "Ana 333 123 4567")])
         XCTAssertEqual(result.context.entries[0].text, "Participant 1 <PHONE>")
     }
@@ -107,7 +107,7 @@ final class QuestionMaskingTests: XCTestCase {
             try result.mask("Ana López?".decomposedStringWithCanonicalMapping), "Participant 1?")
     }
 
-    func testRestoreDoesNotConfuseAliasPrefixes() throws {
+    func testRestoreDoesNotConfusePseudonymPrefixes() throws {
         let result = try anonymize((1...10).map { ("G", "Name\($0)", "x") })
         XCTAssertEqual(result.restore("Participant 10, Participant 1"), "Name10, Name1")
     }

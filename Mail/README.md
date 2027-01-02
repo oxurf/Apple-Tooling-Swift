@@ -115,8 +115,8 @@ mail-utils export [SELECTION OPTIONS] [-o|--output DIR] [--format markdown|html|
 mail-utils list   [SELECTION OPTIONS] [--format table|tsv|json] [--sort first|last|count|subject]
 mail-utils stats  [SELECTION OPTIONS] [REPORT OPTIONS]
 mail-utils topics [SELECTION OPTIONS] [REPORT OPTIONS] [-n|--limit N] [--lang CODE] [--ignore WORD,WORD]...
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] [-q|--question QUESTION]
-mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--dry-run] QUESTION  # legacy form
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] [-q|--question QUESTION]
+mail-utils analyse [SELECTION OPTIONS] [REPORT OPTIONS] [--provider openai] [--model MODEL] [--subject 'Name=alias,alias']... [--subjects-file PATH]... [--redact TERM]... [--keep NAME]... [--dry-run] QUESTION  # legacy form
 
 REPORT OPTIONS:
   [--my-address ADDRESS]... [--me NAME] [--utc]
@@ -146,10 +146,15 @@ messages from all of its mailboxes unless narrowed with `--mailbox`, `--party`, 
 | Option | Meaning |
 |---|---|
 | `-q, --question <text>` | Question to ask about the selected threads. Required unless supplied as the legacy positional question. Do not use both forms. |
+| `--my-address <address>` | One of your own addresses, so that the model knows who "I" is. Repeatable. See [Notes](#notes-sent-with-the-question). |
+| `--me <name>` | Label for your own emails (default `Me`). Needs `--my-address`. |
 | `--provider` | LLM provider. Currently `openai`. |
 | `--model` | Model name. Default: `gpt-5.4-mini`. |
 | `--subject 'Name=alias,alias'` | Give all of a person's identifiers one pseudonym. Repeatable. |
-| `--dry-run` | Print the mapping, masked question and masked transcript. No API call or key. |
+| `--subjects-file <path>` | JSON file of people and entities to mask or keep. Repeatable. See [Subjects file](#subjects-file). |
+| `--redact <term>` | Mask a term in this run. Repeatable. See [Overrides](#overrides-for-one-run). |
+| `--keep <name>` | Send a name in the clear in this run. Repeatable. |
+| `--dry-run` | Print the mapping, notes, masked question and masked transcript. No API call or key. |
 
 ### `export` options
 
@@ -335,8 +340,8 @@ read from `OPENAI_API_KEY`; unset the variable when finished. It is not stored i
 passed as a CLI argument.
 
 Before sending, `AnalysisKit` pseudonymises thread subjects and participant labels, then replaces
-matching labels, email addresses, phone numbers and URLs in email bodies and in the question. The alias mapping stays in
-memory for this command, and matching subject and participant aliases in the answer are restored
+matching labels, email addresses, phone numbers and URLs in email bodies and in the question. The pseudonym mapping stays in
+memory for this command, and matching thread and participant pseudonyms in the answer are restored
 locally. Email, phone and URL placeholders remain redacted, and dates are retained. This reduces
 direct identifiers but cannot guarantee anonymity because message content can still identify people.
 Attachments are not included. If an `.emlx` body is unavailable, the Mail database snippet is used
@@ -361,9 +366,9 @@ Phone numbers match by their digits, with or without the country code. The perso
 a sender, and `--subject 'Name'` works without aliases. Aliases cannot contain commas, and two
 subjects cannot share one.
 
-`Name` is the real name and is never sent: the LLM only sees `Person 1`, `Person 2` and so on, in the
-order of the `--subject` options. For example, with
-`--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
+`Name` is the real name and is never sent, unless a [subjects file](#subjects-file) or `--keep` says
+so: the LLM only sees `Person 1`, `Person 2` and so on, in the order of the `--subject` options. For
+example, with `--subject 'Ana López=Ana,ana@example.com,+39 333 123 4567'`:
 
 | Stage | Text |
 |---|---|
@@ -372,8 +377,9 @@ order of the `--subject` options. For example, with
 | LLM answers | Person 1 promised to pay. |
 | You see | Ana López promised to pay. |
 
-`--dry-run` prints the mapping, the masked question and the masked transcript, then stops. It calls no
-API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care where you save it.
+`--dry-run` prints the mapping, the notes, the masked question and the masked transcript, then
+stops. It calls no API and needs no `OPENAI_API_KEY`. The mapping contains real names, so take care
+where you save it.
 
 ```sh
 mail-utils analyse --party alice@example.com --dry-run \
@@ -382,8 +388,100 @@ mail-utils analyse --party alice@example.com --dry-run \
 ```
 
 If the question contains a personal name that nothing masks, a warning goes to stderr. The name is
-still sent. Detection is on-device and best-effort: it misses many names, especially lowercase ones,
-so check with `--dry-run` when it matters.
+still sent. Mask it with `--subject`, or use `--keep` to send it without the warning. Detection is
+on-device and best-effort: it misses many names, especially lowercase ones, so check with
+`--dry-run` when it matters.
+
+### Subjects file
+
+`--subjects-file PATH` reads the people and entities to mask from a JSON file, so that one list can serve
+`mail-utils`, `messages-utils`, `whatsapp-utils` and `pdf-utils`. It is used only when you pass it.
+
+```json
+[
+  {"name": "Ana López", "aliases": ["Ana", "+34600111222", "ana@example.com"], "role": "my landlord"},
+  {"name": "Project Falcon", "aliases": ["Falcon"], "type": "entity"},
+  {"name": "Acme Ltd", "aliases": ["Acme"], "type": "entity", "keep": true}
+]
+```
+
+| Key | Meaning |
+|---|---|
+| `name` | Required. Shown in the answer. Sent only if `keep` is true. |
+| `aliases` | Other identifiers, as in `--subject`, but commas are allowed. |
+| `type` | `person` (default) becomes `Person N`; `entity` becomes `Entity N`. |
+| `role` | Who the subject is to you. Sent to the provider, after masking. See [Notes](#notes-sent-with-the-question). |
+| `keep` | `true` sends `name` in the clear and replaces every alias with it. Default `false`. |
+
+- An entity matches only in full: "Project" does not stand for "Project Falcon".
+  The exception is an entity that is also a sender, which then counts like any other sender.
+- Repeat `--subjects-file` to combine several files. Listing a subject in two of them is an error.
+- `--subject` adds to the files. With the `name` of a file entry, it adds aliases to that entry.
+- Numbers follow the order of the files, then `--subject`, then `--redact`. They can change between runs.
+- Unknown keys, wrong types and empty names or aliases are errors.
+- With `--dry-run`, kept names are listed under "Sent in the clear", and subjects that match nothing
+  under "Not found in this selection", which also reveals typos.
+
+The file identifies everyone in it. Store it outside any repository and make it readable only by you:
+
+```sh
+chmod 600 ~/Private/people.json
+mail-utils analyse --party alice@example.com --subjects-file ~/Private/people.json --dry-run \
+  -q 'What did Ana say about Falcon?'
+```
+
+### When someone shows up as `Participant N`
+
+A sender who matches nobody you listed is a `Participant N`, numbered by first appearance. To make them
+one of your people, add their label to that person's `aliases`:
+
+1. Run with `--dry-run` and find the label in the mapping, such as `Participant 1 = ana@example.com`.
+2. Add it to the person: `{"name": "Ana López", "aliases": ["Ana", "ana@example.com"]}`. For one run, use
+   `--subject 'Ana López=ana@example.com'`.
+
+The sender is now `Person N`. Labels must match in full, ignoring case; phone numbers match by their
+digits. A sender called "Ana" is not taken for "Ana López" unless you list "Ana", because it could be
+another Ana.
+
+### Notes sent with the question
+
+Before the transcript, the model gets short notes:
+
+```
+Notes from the user (first person means the user):
+- Participant 2 is the user who is asking the question.
+- Person 1: my landlord
+```
+
+- The first line tells the model which participant is you. It needs `--my-address`: without it, a question
+  like "What did I promise?" has no clear answer. It is left out if you sent nothing in the selection.
+- A `role` is sent only if its subject appears in the selection or in the question.
+- Names in a role are masked like those in the question, so "Ana's sister" does not reveal Ana.
+
+```sh
+mail-utils analyse --party alice@example.com --my-address me@example.com \
+  --subjects-file ~/Private/people.json --dry-run -q 'What did I promise Ana?'
+```
+
+**Roles are sent to the provider, and a role can identify someone by itself** ("the mayor of Siena"). Keep
+them general, and check the notes with `--dry-run`.
+
+### Overrides for one run
+
+| Option | Effect |
+|---|---|
+| `--redact TERM` | Masks a term as `Entity N` and restores it in the answer. If it identifies a kept subject, that subject is masked in this run. If a subject already masks it, nothing changes. |
+| `--keep NAME` | Sends a name in the clear. If a subject has that name, it is kept in this run, and its aliases are replaced by the name. |
+
+```sh
+mail-utils analyse --party alice@example.com --subjects-file ~/Private/people.json \
+  --redact 'Via Roma 12' --keep 'Project Falcon' --dry-run -q 'What did Ana say about Falcon?'
+```
+
+- Both are repeatable and take one term each. They match whole words and ignore case, so "Falcon" does
+  not cover "Falcons".
+- `--keep` needs the full name. With a subject's alias it stops and tells you the name to use.
+- Redacting a term that is part of a name sent in the clear is an error. So is "Me" in either option.
 
 ## Time zones
 
@@ -394,8 +492,8 @@ so check with `--dry-run` when it matters.
 ## Privacy and safety
 
 - **Read-only.** The `Envelope Index` database (plus its `-wal` / `-shm` files) is copied to a temporary folder and read from there. Mail's live database is never opened, locked or checkpointed. The copy is deleted afterwards.
-- **Local by default.** Only `analyse` uses the network; it sends pseudonymised text to the selected
-  provider.
+- **Local by default.** Only `analyse` uses the network; it sends pseudonymised text, and any roles from
+  a subjects file, to the selected provider.
 - **Analysis privacy.** Pseudonymisation reduces direct identifiers but does not guarantee anonymity; message content and context can still identify people.
 - **Safe to open.** HTML exports contain no scripts or remote content, and the sender's own HTML is never rendered.
 - **Sensitive output.** Exports contain private correspondence (including other people's emails). Store and share them accordingly.
